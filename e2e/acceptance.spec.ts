@@ -4,7 +4,7 @@ const base = 'http://127.0.0.1:4173'
 
 async function boot(page: Page, path = '/') {
   await page.goto(`${base}${path}`)
-  await expect(page.getByText(/Demo Sandbox/)).toBeVisible({ timeout: 20000 })
+  await expect(page.getByText('Demo Sandbox · Sample data')).toBeVisible({ timeout: 20000 })
 }
 
 async function persona(page: Page, label: string) {

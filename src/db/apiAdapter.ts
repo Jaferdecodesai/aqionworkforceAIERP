@@ -22,6 +22,8 @@ export class ApiAdapter implements IAqionWorkforceRepo {
   submitEss(actor: Actor, request: EssRequest): Promise<EssRequest> { void actor; void request; return this.unsupported() }
   decideEss(actor: Actor, requestId: string, decision: 'Approved' | 'Rejected'): Promise<EssRequest> { void actor; void requestId; void decision; return this.unsupported() }
   addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet> { void actor; void sheet; return this.unsupported() }
+  clearPayrollExceptions(actor: Actor): Promise<void> { void actor; return this.unsupported() }
+  getPayrollLines(actor: Actor): Promise<PayrollLine[]> { void actor; return this.unsupported() }
   runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }> { void actor; return this.unsupported() }
   buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> { void actor; return this.unsupported() }
   postPayrollGl(actor: Actor): Promise<JournalEntry> { void actor; return this.unsupported() }

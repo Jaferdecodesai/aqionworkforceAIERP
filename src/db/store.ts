@@ -1,11 +1,11 @@
 import { DEMO_NOW_ISO, DEMO_TODAY, TENANT_ID, addDays, daysBetween } from '../config/demoClock'
 import { assertBalanced, trialBalance } from '../engines/accounting'
 import { computeGratuity } from '../engines/uaeGratuity'
-import { breachesRollingCap } from '../engines/uaeOvertime'
+import { breachesRollingCap, rangesOverlap } from '../engines/uaeOvertime'
 import { findTransition, bounceFeeJournal, assertNotSecurityDeposit, type PdcState } from '../engines/pdcAccounting'
 import { computePayrollBatch } from '../engines/payrollEngine'
 import { buildSifFiles, SIF_WATERMARK } from '../engines/wpsSifGenerator'
-import { assertCan, canReadEmployee, type Action } from '../rbac/can'
+import { assertCan, can, canReadEmployee, type Action } from '../rbac/can'
 import { toPayrollInputs, toSifLines } from './payrollInputs'
 import { buildSearchIndex, searchIndex, type SearchHit } from './searchIndex'
 import { generateSeed } from './seed2500'
@@ -29,8 +29,6 @@ function clone<T>(value: T): T {
 export class WorkforceStore implements IAqionWorkforceRepo {
   private snapshot: SeedSnapshot | null = null
   private index: SearchHit[] = []
-  private run: PayrollRun | null = null
-  private lines: PayrollLine[] = []
   private persist: PersistPort | null
 
   constructor(persist: PersistPort | null = null) {
@@ -77,8 +75,6 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     this.guard(actor, 'demo.reset')
     if (!this.require().settings.sandbox) throw new Error('Demo reset is available only in sandbox mode')
     this.snapshot = generateSeed()
-    this.run = null
-    this.lines = []
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'demo.reset', entity: 'system', detail: 'Demo data reset' })
     await this.commit()
     return clone(this.snapshot)
@@ -125,9 +121,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   async assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void> {
-    if (actor.role !== 'Super Admin' && actor.role !== 'Camp Supervisor' && actor.role !== 'HR Manager') {
-      throw new Error('Not allowed to assign supervisors')
-    }
+    this.guard(actor, 'camps.supervise')
     const camp = this.require().camps.find((c) => c.id === campId)
     if (!camp) throw new Error('Camp not found')
     camp.supervisors_assigned = supervisors
@@ -136,9 +130,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   async approveTransfer(actor: Actor, transferId: string): Promise<Transfer> {
-    if (actor.role !== 'Super Admin' && actor.role !== 'Camp Supervisor' && actor.role !== 'Site Manager' && actor.role !== 'HR Manager') {
-      throw new Error('Not allowed to approve transfers')
-    }
+    if (!can(actor.role, 'camps.write') && !can(actor.role, 'camps.supervise')) throw new Error(`Role ${actor.role} cannot approve transfers`)
     const snap = this.require()
     const transfer = snap.transfers.find((t) => t.id === transferId)
     if (!transfer || transfer.status !== 'Pending') throw new Error('Transfer not pending')
@@ -164,7 +156,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   async submitEss(actor: Actor, request: EssRequest): Promise<EssRequest> {
-    if (actor.role !== 'ESS Employee' || actor.employeeId !== request.employee_id) throw new Error('ESS can submit only own requests')
+    this.guard(actor, 'ess.self')
+    if (actor.employeeId !== request.employee_id) throw new Error('ESS can submit only own requests')
     const emp = this.require().employees.find((e) => e.id === request.employee_id)
     if (!emp?.pdpl_consent && request.type === 'Overtime') {
       // OT itself is not location tracking; consent gate applies to location only.
@@ -180,13 +173,13 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   async decideEss(actor: Actor, requestId: string, decision: 'Approved' | 'Rejected'): Promise<EssRequest> {
-    this.guard(actor, 'attendance.approve_ot')
     const req = this.require().ess.find((r) => r.id === requestId)
     if (!req) throw new Error('Request not found')
-    req.status = decision
-    req.approver_id = actor.userId
+    if (req.status !== 'Pending') throw new Error('Request is not pending')
+    this.guard(actor, req.type === 'Leave' ? 'attendance.approve_leave' : 'attendance.approve_ot')
+    let sheet: Timesheet | null = null
     if (decision === 'Approved' && req.type === 'Overtime') {
-      const sheet: Timesheet = {
+      sheet = {
         tenant_id: TENANT_ID,
         id: `TS-${req.id}`,
         employee_id: req.employee_id,
@@ -200,25 +193,38 @@ export class WorkforceStore implements IAqionWorkforceRepo {
         is_ramadan: false,
         approved: true,
       }
-      const existing = this.require().timesheets.filter((t) => t.employee_id === req.employee_id)
-      if (breachesRollingCap([...existing, sheet].map((t) => ({ workDate: t.work_date, regHrs: t.reg_hrs, otDayHrs: t.ot_day_hrs, otNightHrs: t.ot_night_hrs, otRestHrs: t.ot_rest_hrs })), sheet.work_date)) {
-        throw new Error('Rolling 144h cap exceeded')
-      }
-      this.require().timesheets.push(sheet)
+      this.assertTimesheet(sheet)
     }
+    req.status = decision
+    req.approver_id = actor.userId
+    if (sheet) this.require().timesheets.push(sheet)
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'ess.decide', entity: requestId, detail: decision })
     await this.commit()
     return clone(req)
   }
 
+  private assertTimesheet(sheet: Timesheet): void {
+    const dayOt = sheet.ot_day_hrs + sheet.ot_night_hrs + sheet.ot_rest_hrs
+    if (dayOt > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
+    const sameDay = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id && t.work_date === sheet.work_date)
+    if (sameDay.length) throw new Error('Duplicate timesheet day')
+    const start = 8 * 60
+    const end = start + Math.round((sheet.reg_hrs + dayOt) * 60)
+    for (const other of sameDay) {
+      const otherEnd = 8 * 60 + Math.round((other.reg_hrs + other.ot_day_hrs + other.ot_night_hrs + other.ot_rest_hrs) * 60)
+      if (rangesOverlap(start, end, 8 * 60, otherEnd)) throw new Error('Overlapping timesheet')
+    }
+    const existing = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id)
+    if (breachesRollingCap([...existing, sheet].map((t) => ({ workDate: t.work_date, regHrs: t.reg_hrs, otDayHrs: t.ot_day_hrs, otNightHrs: t.ot_night_hrs, otRestHrs: t.ot_rest_hrs })), sheet.work_date)) {
+      throw new Error('Rolling 144h cap exceeded')
+    }
+  }
+
   async addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet> {
     this.guard(actor, 'attendance.write')
-    if (sheet.ot_day_hrs + sheet.ot_night_hrs + sheet.ot_rest_hrs > this.require().settings.ot_daily_cap_hours && sheet.ot_day_hrs > this.require().settings.ot_daily_cap_hours) {
-      throw new Error('Daily overtime cap exceeded')
-    }
-    const dayOt = sheet.ot_day_hrs + sheet.ot_night_hrs
-    if (dayOt > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
+    this.assertTimesheet(sheet)
     this.require().timesheets.push(sheet)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'timesheet.add', entity: sheet.id, detail: sheet.work_date })
     await this.commit()
     return clone(sheet)
   }
@@ -227,10 +233,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     this.guard(actor, 'payroll.write')
     const started = performance.now()
     const snap = this.require()
-    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, {
-      forceAdvance: this.badAdvance,
-      forceIban: this.badIban,
-    })
+    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
     const computed = computePayrollBatch(inputs, {
       floorBps: snap.settings.wps_floor_bps,
       denominator: snap.settings.wps_denominator,
@@ -238,7 +241,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       status: 'UNVERIFIED',
       formulaLabel: '',
     })
-    this.lines = computed.map((line) => ({
+    const lines = computed.map((line) => ({
       tenant_id: TENANT_ID,
       run_id: 'RUN-122026',
       employee_id: line.employeeId,
@@ -251,35 +254,45 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       net_fils: line.netPayFils,
       wps_status: line.wpsStatus,
     }))
-    this.run = {
+    const run: PayrollRun = {
       tenant_id: TENANT_ID,
       id: 'RUN-122026',
       month: '122026',
       status: 'Locked',
-      total_gross_fils: this.lines.reduce((s, l) => s + l.gross_fils, 0),
-      total_net_fils: this.lines.reduce((s, l) => s + l.net_fils, 0),
+      total_gross_fils: lines.reduce((s, l) => s + l.gross_fils, 0),
+      total_net_fils: lines.reduce((s, l) => s + l.net_fils, 0),
       sif_built: false,
     }
-    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.run', entity: this.run.id, detail: String(this.lines.length) })
+    snap.payrollRuns = [run]
+    snap.payrollLines = lines
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.run', entity: run.id, detail: String(lines.length) })
     await this.commit()
-    return { run: clone(this.run), lines: clone(this.lines), elapsedMs: performance.now() - started }
+    return { run: clone(run), lines: clone(lines), elapsedMs: performance.now() - started }
   }
 
-  /** Demo remediation flags. Cleared by payroll officer before a clean rerun. */
-  badAdvance: Record<string, number> = { 'EMP-0007': 200_000, 'EMP-0008': 180_000 }
-  badIban: Record<string, string> = { 'EMP-0009': 'AE000000000000000000000' }
+  private exceptionOpts(snap: SeedSnapshot): { forceAdvance: Record<string, number>; forceIban: Record<string, string> } {
+    const forceAdvance: Record<string, number> = {}
+    const forceIban: Record<string, string> = {}
+    for (const row of snap.payrollExceptions) {
+      if (row.advance_fils != null) forceAdvance[row.employee_id] = row.advance_fils
+      if (row.iban) forceIban[row.employee_id] = row.iban
+    }
+    return { forceAdvance, forceIban }
+  }
 
-  clearPayrollExceptions(): void {
-    this.badAdvance = {}
-    this.badIban = {}
+  async clearPayrollExceptions(actor: Actor): Promise<void> {
+    this.guard(actor, 'payroll.clear_exceptions')
+    this.require().payrollExceptions = []
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.clear_exceptions', entity: 'payroll', detail: 'cleared' })
+    await this.commit()
   }
 
   async buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> {
     this.guard(actor, 'payroll.write')
-    if (!this.run) await this.runPayroll(actor)
+    if (!this.require().payrollRuns[0]) await this.runPayroll(actor)
     const started = performance.now()
     const snap = this.require()
-    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, { forceAdvance: this.badAdvance, forceIban: this.badIban })
+    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
     const computed = computePayrollBatch(inputs)
     const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
     if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
@@ -291,7 +304,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       salaryMonth: '122026',
       employerRef: 'SAMPLE-NOT-FOR-BANK',
     })
-    if (this.run) this.run.sif_built = true
+    if (snap.payrollRuns[0]) snap.payrollRuns[0].sif_built = true
     return {
       files: files.map((f) => ({ filename: f.filename, content: f.content, watermark: SIF_WATERMARK })),
       elapsedMs: performance.now() - started,
@@ -300,8 +313,11 @@ export class WorkforceStore implements IAqionWorkforceRepo {
 
   async postPayrollGl(actor: Actor): Promise<JournalEntry> {
     this.guard(actor, 'payroll.write')
-    if (!this.run) throw new Error('Run payroll first')
-    const net = this.run.total_net_fils
+    const run = this.require().payrollRuns[0]
+    if (!run) throw new Error('Run payroll first')
+    const existing = this.require().journals.find((j) => j.id === 'JV-PAY-122026')
+    if (existing) return clone(existing)
+    const net = run.total_net_fils
     const journal: JournalEntry = {
       tenant_id: TENANT_ID,
       id: 'JV-PAY-122026',
@@ -315,7 +331,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     }
     assertBalanced(journal.lines)
     this.require().journals.push(journal)
-    this.run.status = 'Posted'
+    run.status = 'Posted'
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.post', entity: journal.id, detail: String(net) })
     await this.commit()
     return clone(journal)
@@ -361,9 +377,13 @@ export class WorkforceStore implements IAqionWorkforceRepo {
 
   async postJournal(actor: Actor, journal: JournalEntry): Promise<JournalEntry> {
     this.guard(actor, 'finance.write')
+    if (this.require().journals.some((j) => j.id === journal.id)) throw new Error('Duplicate journal id')
+    if (journal.lines.some((l) => !Number.isInteger(l.debitFils) || !Number.isInteger(l.creditFils))) throw new Error('Journal amounts must be integer fils')
+    if (this.require().lockedPeriods.includes(journal.date.slice(0, 7))) throw new Error('Period locked')
     assertBalanced(journal.lines)
     journal.locked = true
     this.require().journals.push(journal)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'journal.post', entity: journal.id, detail: journal.memo })
     await this.commit()
     return clone(journal)
   }
@@ -372,6 +392,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     this.guard(actor, 'finance.write')
     const original = this.require().journals.find((j) => j.id === journalId)
     if (!original) throw new Error('Journal not found')
+    if (this.require().journals.some((j) => j.reversal_of === journalId)) throw new Error('Journal already reversed')
     const reversal: JournalEntry = {
       tenant_id: TENANT_ID,
       id: `${journalId}-REV`,
@@ -382,6 +403,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       reversal_of: journalId,
     }
     this.require().journals.push(reversal)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'journal.reverse', entity: reversal.id, detail: journalId })
     await this.commit()
     return clone(reversal)
   }
@@ -471,8 +493,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return trialBalance(this.require().journals.map((j) => ({ id: j.id, date: j.date, memo: j.memo, lines: j.lines, locked: j.locked }))).deltaFils
   }
 
-  currentLines(): PayrollLine[] {
-    return clone(this.lines)
+  async getPayrollLines(actor: Actor): Promise<PayrollLine[]> {
+    this.guard(actor, 'payroll.read')
+    return clone(this.require().payrollLines)
   }
 }
 

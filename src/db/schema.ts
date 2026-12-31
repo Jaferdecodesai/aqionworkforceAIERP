@@ -279,7 +279,11 @@ export interface SeedSnapshot {
   activity: ActivityItem[]
   settings: Settings
   attendancePresentToday: number
+  payrollRuns: PayrollRun[]
+  payrollLines: PayrollLine[]
+  lockedPeriods: string[]
+  payrollExceptions: { employee_id: string; advance_fils?: number; iban?: string }[]
 }
 
-export const SEED_VERSION = 4
-export const SCHEMA_VERSION = 4
+export const SEED_VERSION = 5
+export const SCHEMA_VERSION = 5

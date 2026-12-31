@@ -262,7 +262,7 @@ function Shell(props: {
         ))}
       </nav>
       <div className="pill utils">
-        <span className="sandbox"><i /> {props.dark ? 'Demo Sandbox · Sample data' : 'Demo Sandbox'}</span>
+        <span className="sandbox"><i /> Demo Sandbox · Sample data</span>
         <button className="icon-btn" aria-label="Toggle theme" onClick={props.onTheme}>{props.theme === 'light' ? '◐' : '☀'}</button>
         <button className="icon-btn" aria-label="Toggle Arabic" onClick={props.onLocale}>ع</button>
         <button className="avatar" aria-label="Open demo persona switcher" onClick={props.onPersona}>{props.initials}</button>
@@ -541,19 +541,19 @@ function Ops(props: {
             </>
           )}
           {props.tab === 'Attendance' && (
-            <button className="cta" data-testid="approve-ot" onClick={() => act(async () => { await props.repo.decideEss(props.actor.role === 'Payroll Officer' || props.actor.role === 'Site Manager' || props.actor.role === 'Super Admin' ? props.actor : { ...props.actor, role: 'Site Manager' }, 'ESS-OT-1042', 'Approved') })}>Approve OT</button>
+            <button className="cta" data-testid="approve-ot" onClick={() => act(async () => { await props.repo.decideEss(props.actor, 'ESS-OT-1042', 'Approved') })}>Approve OT</button>
           )}
           {props.tab === 'Payroll' && (
             <>
               <button className="cta" data-testid="run-payroll" onClick={() => act(async () => { await props.repo.runPayroll(props.actor) })}>Run 2,500-Worker Batch</button>
-              <button className="secondary" data-testid="clear-payroll" onClick={() => act(async () => { props.repo.clearPayrollExceptions(); await props.repo.runPayroll(props.actor) })}>Clear exceptions and rerun</button>
+              <button className="secondary" data-testid="clear-payroll" onClick={() => act(async () => { await props.repo.clearPayrollExceptions(props.actor); await props.repo.runPayroll(props.actor) })}>Clear exceptions and rerun</button>
               <button className="secondary" data-testid="download-sif" onClick={() => act(async () => {
                 const built = await props.repo.buildSif(props.actor)
-                for (const file of built.files) download(new TextEncoder().encode(`${file.watermark}\n${file.content}`), file.filename)
+                for (const file of built.files) download(new TextEncoder().encode(file.content), file.filename)
               })}>Download .SIF</button>
               <button className="secondary" data-testid="post-gl" onClick={() => act(async () => { await props.repo.postPayrollGl(props.actor) })}>Post Payroll to Finance →</button>
               <button className="secondary" onClick={() => act(async () => {
-                const line = props.repo.currentLines().find((l) => l.employee_id === 'EMP-1042')
+                const line = (await props.repo.getPayrollLines(props.actor)).find((l) => l.employee_id === 'EMP-1042')
                 const emp = props.snap.employees.find((e) => e.id === 'EMP-1042')!
                 const { buildPayslipPdf } = await import('./engines/pdfExporter')
                 const pdf = await buildPayslipPdf({ employeeId: emp.id, nameEn: emp.name_en, nameAr: emp.name_ar, netFils: line?.net_fils ?? 0, otFils: line?.ot_fils ?? 0, basicFils: emp.basic_fils })

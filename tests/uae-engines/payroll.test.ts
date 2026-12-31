@@ -59,6 +59,7 @@ describe('seed, vault, sif, access', () => {
     expect(a.employees[0]?.id).toBe('EMP-0001')
     expect(a.employees[2499]?.id).toBe('EMP-2500')
     expect(seedFingerprint(a)).toBe(seedFingerprint(b))
+    expect(seedFingerprint(a)).toBe('936dea96')
     expect(a.employees[1041]?.name_en).toBe('Amal Al-Mansoori')
     expect(ibanMod97(a.employees[1041]!.iban)).toBe(true)
     const vault = pdcVault(a.pdcs)

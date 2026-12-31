@@ -24,6 +24,8 @@ export interface IAqionWorkforceRepo {
   submitEss(actor: Actor, request: EssRequest): Promise<EssRequest>
   decideEss(actor: Actor, requestId: string, decision: 'Approved' | 'Rejected'): Promise<EssRequest>
   addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet>
+  clearPayrollExceptions(actor: Actor): Promise<void>
+  getPayrollLines(actor: Actor): Promise<PayrollLine[]>
   runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }>
   buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }>
   postPayrollGl(actor: Actor): Promise<JournalEntry>

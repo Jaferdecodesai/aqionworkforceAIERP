@@ -163,8 +163,9 @@ input, select, textarea { border: 1px solid #7C869B; }
   gap: 6px;
   color: var(--aq-ink-secondary);
   font-size: 12px;
-  white-space: nowrap;
+  white-space: normal;
   padding-inline: 6px;
+  max-width: 100%;
 }
 .sandbox i, .status-pill i {
   width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: #10B981;
@@ -329,7 +330,7 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
 @media (max-width: 620px) {
   .brand-pill .logo-lockup { display: none; }
   .brand-pill .logo-mark { display: inline-flex; }
-  .utils .sandbox { max-width: 140px; overflow: hidden; }
+  .utils .sandbox { max-width: none; overflow: visible; white-space: normal; }
   h1 { font-size: 28px; }
 }
 @media (min-width: 621px) {

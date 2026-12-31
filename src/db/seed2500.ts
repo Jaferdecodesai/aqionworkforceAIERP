@@ -553,6 +553,14 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     activity,
     settings,
     attendancePresentToday: 2462,
+    payrollRuns: [],
+    payrollLines: [],
+    lockedPeriods: ['2026-11'],
+    payrollExceptions: [
+      { employee_id: 'EMP-0007', advance_fils: 200_000 },
+      { employee_id: 'EMP-0008', advance_fils: 180_000 },
+      { employee_id: 'EMP-0009', iban: 'AE000000000000000000000' },
+    ],
   }
 }
 

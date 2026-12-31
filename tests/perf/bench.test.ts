@@ -17,7 +17,7 @@ describe('benchmarks', () => {
   it('runs payroll calculation and SIF build under 200ms', async () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
-    repo.clearPayrollExceptions()
+    await repo.clearPayrollExceptions({ role: 'Payroll Officer', userId: 'pay', employeeId: null })
     const actor = { role: 'Payroll Officer' as const, userId: 'pay', employeeId: null }
     const started = performance.now()
     await repo.runPayroll(actor)

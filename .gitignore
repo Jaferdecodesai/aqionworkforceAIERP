@@ -6,4 +6,5 @@ playwright-report
 test-results
 .wrangler
 coverage
+test-artifacts
 .DS_Store

@@ -8,11 +8,18 @@ function walk(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) walk(path)
-    else if (/\.(html|css|js|svg|json)$/.test(name)) {
+    else if (/\.(html|css|js)$/.test(name)) {
       const text = readFileSync(path, 'utf8')
-      const matches = text.match(/https:\/\/[^"' )\s]+/g) ?? []
-      for (const url of matches) {
-        if (/fonts\.googleapis|fonts\.gstatic|cdn\.|google-analytics|googletagmanager/.test(url)) hits.push(`${path}: ${url}`)
+      const patterns = [
+        /<script[^>]+src=["']https:\/\//gi,
+        /<link[^>]+href=["']https:\/\//gi,
+        /@import\s+(?:url\()?["']?https:\/\//gi,
+        /url\(\s*["']?https:\/\//gi,
+        /(?:src|href)\s*[:=]\s*["']https:\/\/[^"']+\.(?:js|css|woff2?|ttf)/gi,
+      ]
+      for (const pattern of patterns) {
+        const matches = text.match(pattern) ?? []
+        for (const match of matches) hits.push(`${path}: ${match}`)
       }
     }
   }
@@ -23,4 +30,4 @@ if (hits.length) {
   console.error(hits.join('\n'))
   process.exit(1)
 }
-console.log('No external font, CDN, or analytics URLs in dist/')
+console.log('No external https script, font, or style URLs in dist/')

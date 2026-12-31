@@ -18,8 +18,10 @@ export type Action =
   | 'attendance.read'
   | 'attendance.write'
   | 'attendance.approve_ot'
+  | 'attendance.approve_leave'
   | 'payroll.read'
   | 'payroll.write'
+  | 'payroll.clear_exceptions'
   | 'finance.read'
   | 'finance.write'
   | 'ess.self'
@@ -30,20 +32,20 @@ export type Action =
 const MATRIX: Record<Role, Action[]> = {
   'Super Admin': [
     'overview.read', 'workforce.read', 'workforce.write', 'camps.read', 'camps.write', 'camps.supervise',
-    'attendance.read', 'attendance.write', 'attendance.approve_ot', 'payroll.read', 'payroll.write',
+    'attendance.read', 'attendance.write', 'attendance.approve_ot', 'attendance.approve_leave', 'payroll.read', 'payroll.write', 'payroll.clear_exceptions',
     'finance.read', 'finance.write', 'demo.reset', 'settings.write', 'reports.export',
   ],
   'HR Manager': [
-    'overview.read', 'workforce.read', 'workforce.write', 'camps.read', 'attendance.read', 'reports.export',
+    'overview.read', 'workforce.read', 'workforce.write', 'camps.read', 'attendance.read', 'attendance.approve_leave', 'reports.export',
   ],
   'Camp Supervisor': [
-    'overview.read', 'camps.read', 'camps.supervise', 'finance.read',
+    'overview.read', 'camps.read', 'camps.supervise',
   ],
   'Site Manager': [
     'overview.read', 'camps.read', 'camps.write', 'attendance.read', 'attendance.write', 'attendance.approve_ot',
   ],
   'Payroll Officer': [
-    'overview.read', 'workforce.read', 'attendance.read', 'attendance.write', 'payroll.read', 'payroll.write', 'reports.export',
+    'overview.read', 'workforce.read', 'attendance.read', 'attendance.write', 'attendance.approve_ot', 'payroll.read', 'payroll.write', 'payroll.clear_exceptions', 'reports.export',
   ],
   Accountant: [
     'overview.read', 'payroll.read', 'finance.read', 'finance.write', 'reports.export',
