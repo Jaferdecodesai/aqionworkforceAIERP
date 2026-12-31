@@ -374,7 +374,13 @@ export class WorkforceStore implements IAqionWorkforceRepo {
 
   async clearPayrollExceptions(actor: Actor): Promise<void> {
     this.guard(actor, 'payroll.clear_exceptions')
-    this.require().payrollExceptions = []
+    const snap = this.require()
+    snap.payrollExceptions = []
+    if (snap.payrollLines.length) {
+      const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
+      const computed = computePayrollBatch(inputs, this.payrollGate(snap))
+      this.writePayrollRun(snap, this.mapPayrollLines(snap, computed), snap.payrollRuns[0]?.status === 'Posted' ? 'Posted' : 'Draft')
+    }
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.clear_exceptions', entity: 'payroll', detail: 'cleared' })
     await this.commit()
   }
@@ -421,6 +427,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     this.guard(actor, 'payroll.write')
     const run = this.require().payrollRuns[0]
     if (!run) throw new Error('Run payroll first')
+    if (!this.require().settings.time_cards_locked) throw new Error('Lock time cards before posting payroll')
+    if (this.require().payrollExceptions.length) throw new Error('Clear payroll exceptions before posting')
+    if (run.status !== 'Locked' && run.status !== 'Posted') throw new Error('Recalculate payroll after locking time cards')
     const existing = this.require().journals.find((j) => j.id === 'JV-PAY-122026')
     if (existing) return clone(existing)
     const net = run.total_net_fils

@@ -1,4 +1,6 @@
-export function Kpi({ label, value, sub, icon, series }: { label: string; value: string; sub: string; icon: string; series?: number[] }) {
+import type { ReactNode } from 'react'
+
+export function Kpi({ label, value, sub, icon, series }: { label: string; value: ReactNode; sub: ReactNode; icon: string; series?: number[] }) {
   const points = series && series.length > 1 ? sparkPath(series) : null
   return (
     <article className="card kpi">

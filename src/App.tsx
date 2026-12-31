@@ -5,6 +5,7 @@ import { activeWorkforce, expiringWithin, pdcVault, pendingApprovals, wpsReadyCo
 import type { Actor } from './db/repository'
 import type { SeedSnapshot } from './db/schema'
 import { can, type Role } from './rbac/can'
+import { t } from './shell/i18n'
 import { FloatingCapsuleBar, TABS, type Tab } from './shell/FloatingCapsuleBar'
 import { BottomTabBar } from './shell/BottomTabBar'
 import { OverviewPage } from './modules/overview/OverviewPage'
@@ -142,8 +143,8 @@ export function App() {
   const seat = snap?.users.find((user) => user.role === persona.role)
   const actor: Actor = { role: persona.role, userId: persona.role, employeeId: persona.employeeId, campId: seat?.camp_id ?? null, siteId: seat?.site_id ?? null }
 
-  if (bootError) return <main className="app"><p>Error: {bootError}</p></main>
-  if (!snap) return <main className="app" aria-busy="true"><p>Loading sample data…</p></main>
+  if (bootError) return <main className="app boot-state" role="alert"><p>{t(locale, 'Error')}: {bootError}</p></main>
+  if (!snap) return <main className="app boot-state" aria-busy="true"><p>{t(locale, 'Loading sample data…')}</p></main>
 
   if (route.tab === 'ESS' || persona.role === 'ESS Employee') {
     return <EssApp snap={snap} repo={repo} locale={locale} setLocale={setLocale} onExit={() => { localStorage.setItem('aqion-persona', PERSONAS[0]!.label); setPersona(PERSONAS[0]!); go('/') }} refresh={refresh} workerFallback={repo.workerFallback} />
@@ -216,9 +217,9 @@ export function App() {
       <BottomTabBar tab={route.tab as Tab} locale={locale} onTab={openTab} />
 
       {searchOpen && (
-        <div className="modal" role="dialog" aria-label="Command search">
+        <div className="modal" role="dialog" aria-label={t(locale, 'Command search')}>
           <div className="modal-card">
-            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { go(hits[0].route); setSearchOpen(false) } }} placeholder="Search staff, camps, PDCs" aria-label="Search staff, camps, PDCs" />
+            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { go(hits[0].route); setSearchOpen(false) } }} placeholder={t(locale, 'Search staff, camps, PDCs')} aria-label={t(locale, 'Search staff, camps, PDCs')} />
             <div className="persona">
               {hits.map((hit) => (
                 <button key={hit.id} onClick={() => { go(hit.route); setSearchOpen(false) }}><bdi dir="ltr">{hit.label}</bdi></button>
@@ -229,16 +230,16 @@ export function App() {
       )}
 
       {personaOpen && (
-        <div className="modal" role="dialog" aria-label="Demo persona switcher">
+        <div className="modal" role="dialog" aria-label={t(locale, 'Demo persona switcher')}>
           <div className="modal-card">
-            <h2>Demo persona switcher</h2>
+            <h2>{t(locale, 'Demo persona switcher')}</h2>
             <p className="banner">Demo only. Profile 1 access control runs in the browser and is not a production security boundary.</p>
             <div className="persona">
               {PERSONAS.map((p) => (
                 <button key={p.label} onClick={() => { localStorage.setItem('aqion-persona', p.label); setPersona(p); setPersonaOpen(false); if (p.role === 'ESS Employee') go('/ess') }}>{p.label}</button>
               ))}
               {snap.settings.sandbox && can(persona.role, 'demo.reset') && (
-                <button onClick={async () => { await repo.resetDemo(actor); await refresh(); setPersonaOpen(false) }}>Reset demo data</button>
+                <button onClick={async () => { await repo.resetDemo(actor); await refresh(); setPersonaOpen(false) }}>{t(locale, 'Reset demo data')}</button>
               )}
             </div>
           </div>

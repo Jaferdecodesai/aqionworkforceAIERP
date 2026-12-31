@@ -15,9 +15,9 @@ export function BottomTabBar(props: { tab: Tab; locale: 'en' | 'ar'; onTab: (tab
     ? { Overview: 'نظرة عامة', Workforce: 'القوى العاملة', Camps: 'السكن', Attendance: 'الحضور', Payroll: 'الرواتب', Finance: 'المالية' }
     : { Overview: 'Overview', Workforce: 'Workforce', Camps: 'Camps', Attendance: 'Attendance', Payroll: 'Payroll', Finance: 'Finance' }
   return (
-    <nav className="bottom-tabs" aria-label="Primary mobile">
+    <nav className="bottom-tabs" aria-label={props.locale === 'ar' ? 'التنقل الرئيسي' : 'Primary mobile'}>
       {TABS.map((tab) => (
-        <button key={tab} className={props.tab === tab ? 'active' : ''} onClick={() => props.onTab(tab)}>
+        <button key={tab} className={props.tab === tab ? 'active' : ''} aria-label={labels[tab]} onClick={() => props.onTab(tab)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[tab]} /></svg>
           <span>{labels[tab]}</span>
         </button>
