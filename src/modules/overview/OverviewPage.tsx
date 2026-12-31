@@ -49,8 +49,6 @@ export function OverviewPage(props: {
       return Math.round((prev + value + next) / 3)
     })
     : [props.vault.amountFils * 0.92, props.vault.amountFils * 0.96, props.vault.amountFils]
-  const presentMin = Math.min(...series.map((p) => p.present))
-  const presentMax = Math.max(...series.map((p) => p.present))
 
   return (
     <main className="page">
@@ -88,7 +86,7 @@ export function OverviewPage(props: {
           <div className="chart-wrap" dir="ltr">
             <div className="chart-scale" aria-hidden="true">
               <span><bdi dir="ltr">{formatCount(Y_MAX)}</bdi></span>
-              <span><bdi dir="ltr">{formatCount(presentMin)}</bdi>–<bdi dir="ltr">{formatCount(presentMax)}</bdi></span>
+              <span><bdi dir="ltr">2,350</bdi></span>
               <span><bdi dir="ltr">{formatCount(Y_MIN)}</bdi></span>
             </div>
             <div className="bars" role="img" aria-label={t(locale, '30 day attendance')}>

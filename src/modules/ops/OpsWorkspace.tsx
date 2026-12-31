@@ -691,8 +691,20 @@ function FinanceCanvas({ rail, snap, filter, setFilter, selected, onSelect, loca
     if (!tb.rows.length) return <p>{t(locale, 'No journal entries for this period.')}</p>
     return (
       <>
-        <div className="table-wrap">
-          <table className="data-table"><thead><tr><th>{t(locale, 'Account')}</th><th>{t(locale, 'Debit')}</th><th>{t(locale, 'Credit')}</th><th>{t(locale, 'Balance')}</th></tr></thead><tbody>{tb.rows.map((r) => <tr key={r.account}><td>{accountLabel(r.account)}</td><td className="num-cell"><bdi dir="ltr">{formatAed(r.debitFils)}</bdi></td><td className="num-cell"><bdi dir="ltr">{formatAed(r.creditFils)}</bdi></td><td className="num-cell"><bdi dir="ltr">{formatAed(r.balanceFils)}</bdi></td></tr>)}</tbody></table>
+        <div className="table-wrap coa-desktop">
+          <table className="data-table coa-table"><thead><tr><th>{t(locale, 'Account')}</th><th>{t(locale, 'Debit')}</th><th>{t(locale, 'Credit')}</th><th>{t(locale, 'Balance')}</th></tr></thead><tbody>{tb.rows.map((r) => <tr key={r.account}><td>{accountLabel(r.account)}</td><td className="num-cell"><bdi dir="ltr">{formatAed(r.debitFils)}</bdi></td><td className="num-cell"><bdi dir="ltr">{formatAed(r.creditFils)}</bdi></td><td className="num-cell"><bdi dir="ltr">{formatAed(r.balanceFils)}</bdi></td></tr>)}</tbody></table>
+        </div>
+        <div className="coa-cards">
+          {tb.rows.map((r) => (
+            <article key={r.account} className="coa-card">
+              <strong>{accountLabel(r.account)}</strong>
+              <dl>
+                <div><dt>{t(locale, 'Debit')}</dt><dd><bdi dir="ltr">{formatAed(r.debitFils)}</bdi></dd></div>
+                <div><dt>{t(locale, 'Credit')}</dt><dd><bdi dir="ltr">{formatAed(r.creditFils)}</bdi></dd></div>
+                <div><dt>{t(locale, 'Balance')}</dt><dd><bdi dir="ltr">{formatAed(r.balanceFils)}</bdi></dd></div>
+              </dl>
+            </article>
+          ))}
         </div>
         {journal && <JournalDetail journal={journal} />}
       </>
@@ -767,7 +779,7 @@ function JournalDetail({ journal }: { journal: SeedSnapshot['journals'][number] 
     <article className="event journal-detail" data-testid="journal-detail">
       <strong>{journal.id}</strong>
       <p>{journal.memo} · {formatDubaiShort(journal.date)}</p>
-      <table className="data-table">
+      <table className="data-table coa-table">
         <thead><tr><th>Account</th><th>Debit</th><th>Credit</th></tr></thead>
         <tbody>
           {journal.lines.map((line) => (
@@ -837,7 +849,7 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
                 {workerDocs.map((d) => <li key={d.id}>{t(locale, d.doc_type)} · {t(locale, d.status)} · {d.expiry_date ? <bdi dir="ltr">{formatDubaiShort(d.expiry_date)}</bdi> : t(locale, 'No expiry')}</li>)}
               </ul>
               {focusDoc ? <p data-testid="renew-status">{focusDoc.doc_type} · {focusDoc.status} · renew +2 years</p> : <p data-testid="renew-status">{t(locale, 'No document due for this worker')}</p>}
-              <button className={canRenew ? 'cta' : 'secondary'} data-testid="renew-visa" disabled={!canRenew} onClick={() => focusDoc && canRenew && act(async () => { await props.repo.renewDocument(props.actor, focusDoc.id, '2028-12-31') })}>{canRenew ? t(locale, 'Verify/Renew Document') : t(locale, 'No document due for this worker')}</button>
+              <button className={canRenew ? 'cta' : 'secondary'} data-testid="renew-visa" disabled={!canRenew} onClick={() => focusDoc && canRenew && act(async () => { await props.repo.renewDocument(props.actor, focusDoc.id, '2028-12-31') })}>{t(locale, 'Verify/Renew Document')}</button>
             </>
           )
         })()}
