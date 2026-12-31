@@ -67,11 +67,12 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       this.workerFallback = generated.fallbackReason
       this.snapshot = generated.result?.snapshot ?? generateSeed()
       reseeded = true
-      await this.commit()
     }
     this.snapshot.roleRevisions ??= []
+    const payrollHydrated = this.hydrateDemoPayroll()
     this.index = buildSearchIndex(this.snapshot)
     this.purgeExpiredPings()
+    if (reseeded || payrollHydrated) await this.commit()
     return { snapshot: clone(this.snapshot), hydratedMs: performance.now() - started, reseeded }
   }
 
@@ -86,6 +87,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const generated = await runWorker<{ snapshot: SeedSnapshot }>(seedWorker, { seed: 20261231 })
     this.workerFallback = generated.fallbackReason
     this.snapshot = generated.result?.snapshot ?? generateSeed()
+    this.hydrateDemoPayroll()
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'demo.reset', entity: 'system', detail: generated.usedWorker ? 'Demo data reset via seed worker' : `Demo data reset; ${generated.fallbackReason}` })
     await this.commit()
     return clone(this.snapshot)
@@ -287,28 +289,18 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     await this.commit()
   }
 
-  async runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }> {
-    this.guard(actor, 'payroll.write')
-    if (!this.require().settings.time_cards_locked) throw new Error('Lock time cards before running payroll')
-    const started = performance.now()
-    const snap = this.require()
-    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
-    const gate = {
+  private payrollGate(snap: SeedSnapshot) {
+    return {
       floorBps: snap.settings.wps_floor_bps,
       denominator: snap.settings.wps_denominator,
       behaviour: snap.settings.wps_behaviour,
       status: 'UNVERIFIED' as const,
       formulaLabel: '',
     }
-    const workerResult = await runWorker<{ lines: PayrollLineResult[] }>(payrollWorker, {
-      employees: inputs,
-      sifLines: [],
-      gate,
-      sifMeta: { employerId: '0000000445776', employerRouting: '033000001', fileDate: DEMO_TODAY, fileTime: '0930', salaryMonth: '122026', employerRef: 'SAMPLE-NOT-FOR-BANK' },
-    })
-    this.workerFallback = workerResult.fallbackReason
-    const computed = workerResult.result?.lines ?? computePayrollBatch(inputs, gate)
-    const lines = computed.map((line) => ({
+  }
+
+  private mapPayrollLines(snap: SeedSnapshot, computed: PayrollLineResult[]): PayrollLine[] {
+    return computed.map((line) => ({
       tenant_id: TENANT_ID,
       run_id: 'RUN-122026',
       employee_id: line.employeeId,
@@ -321,17 +313,50 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       net_fils: line.netPayFils,
       wps_status: line.wpsStatus,
     }))
+  }
+
+  private writePayrollRun(snap: SeedSnapshot, lines: PayrollLine[], status: PayrollRun['status'] = 'Locked'): PayrollRun {
     const run: PayrollRun = {
       tenant_id: TENANT_ID,
       id: 'RUN-122026',
       month: '122026',
-      status: 'Locked',
+      status,
       total_gross_fils: lines.reduce((s, l) => s + l.gross_fils, 0),
       total_net_fils: lines.reduce((s, l) => s + l.net_fils, 0),
       sif_built: false,
     }
     snap.payrollRuns = [run]
     snap.payrollLines = lines
+    return run
+  }
+
+  /** Seed-time December batch so Payroll opens populated. Recalculate still uses runPayroll. */
+  private hydrateDemoPayroll(): boolean {
+    const snap = this.require()
+    if (snap.payrollLines.length && snap.payrollRuns[0]) return false
+    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
+    const computed = computePayrollBatch(inputs, this.payrollGate(snap))
+    this.writePayrollRun(snap, this.mapPayrollLines(snap, computed), 'Draft')
+    return true
+  }
+
+  async runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }> {
+    this.guard(actor, 'payroll.write')
+    if (!this.require().settings.time_cards_locked) throw new Error('Lock time cards before running payroll')
+    const started = performance.now()
+    const snap = this.require()
+    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
+    const gate = this.payrollGate(snap)
+    const workerResult = await runWorker<{ lines: PayrollLineResult[] }>(payrollWorker, {
+      employees: inputs,
+      sifLines: [],
+      gate,
+      sifMeta: { employerId: '0000000445776', employerRouting: '033000001', fileDate: DEMO_TODAY, fileTime: '0930', salaryMonth: '122026', employerRef: 'SAMPLE-NOT-FOR-BANK' },
+    })
+    this.workerFallback = workerResult.fallbackReason
+    const computed = workerResult.result?.lines ?? computePayrollBatch(inputs, gate)
+    const lines = this.mapPayrollLines(snap, computed)
+    const run = this.writePayrollRun(snap, lines, 'Locked')
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.run', entity: run.id, detail: String(lines.length) })
     await this.commit()
     return { run: clone(run), lines: clone(lines), elapsedMs: performance.now() - started }

@@ -36,12 +36,13 @@ export function trialBalance(journals: PostedJournal[]): { rows: AccountBalance[
 
 export const ACCOUNT_NAMES: Record<string, string> = {
   '1001': 'Petty Cash',
-  '1002': 'Bank Account',
+  '1002': 'Bank Account (AED)',
   '1003': 'PDC Receivable',
   '1200': 'Accounts Receivable',
+  '2000': 'Accounts Payable',
   '2003': 'PDC Payable',
-  '2200': 'Salaries Payable',
-  '3000': 'Share Capital',
+  '2200': 'Payroll Clearing',
+  '3000': "Owner's Equity",
   '3100': 'Retained Earnings',
   '4000': 'Revenue',
   '5100': 'Salary Expense',
@@ -50,6 +51,11 @@ export const ACCOUNT_NAMES: Record<string, string> = {
 
 export function accountName(account: string): string {
   return ACCOUNT_NAMES[account] ?? account
+}
+
+export function accountLabel(account: string): string {
+  const name = ACCOUNT_NAMES[account]
+  return name ? `${account} · ${name}` : account
 }
 
 export function balanceSheet(journals: PostedJournal[]): { assetsFils: Fils; liabilitiesFils: Fils; equityFils: Fils; differenceFils: Fils } {

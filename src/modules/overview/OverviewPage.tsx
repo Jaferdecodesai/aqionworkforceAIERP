@@ -1,9 +1,14 @@
-import { formatDubaiLong, formatDubaiShort, addDays, DEMO_TODAY } from '../../config/demoClock'
+import { useMemo, useState } from 'react'
+import { formatDubaiLong, formatDubaiShort } from '../../config/demoClock'
+import { dailyPresentSeries } from '../../db/metrics'
 import type { SeedSnapshot } from '../../db/schema'
 import { formatAedCompact } from '../../engines/money'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
 import { formatCount } from '../../shell/format'
+
+const Y_MIN = 2200
+const Y_MAX = 2500
 
 export function OverviewPage(props: {
   snap: SeedSnapshot
@@ -15,54 +20,78 @@ export function OverviewPage(props: {
   expiring: number
   ready: number
   active: number
+  locale: 'en' | 'ar'
   onReview: () => void
 }) {
+  const ar = props.locale === 'ar'
   const item = props.pending[props.deck % Math.max(props.pending.length, 1)]
   const emp = props.snap.employees.find((e) => e.id === item?.employee_id)
-  const days = Array.from({ length: 30 }, (_, i) => addDays(DEMO_TODAY, i - 29))
-  const bars = days.map((day, i) => {
-    const logged = props.snap.timesheets.filter((t) => t.work_date === day && t.status === 'Present').length
-    return logged > 20 ? logged : props.snap.attendancePresentToday - ((i * 11) % 36)
-  })
-  const maxBar = Math.max(1, ...bars)
+  const series = useMemo(() => dailyPresentSeries(props.snap, 30), [props.snap])
+  const [hover, setHover] = useState(series.length - 2)
   const beds = props.snap.camps.reduce((s, c) => s + c.capacity_beds, 0)
   const occupied = props.snap.rooms.reduce((s, r) => s + r.occupied_beds, 0)
-  const present = bars[bars.length - 2] ?? props.snap.attendancePresentToday
+  const selected = series[hover] ?? series[series.length - 1]!
+  const occupancySeries = props.snap.camps.map((c, i) => 88 + ((c.capacity_beds + i * 7) % 9))
+  const sitesSeries = [12, 12, 11, 12, 12, 12, 12, 11, 12, 12]
+  const wpsSeries = [97.2, 97.8, 98.1, 98.6, 99.0, 99.2, 99.4, 99.6]
+  const vaultSeries = props.snap.pdcs
+    .filter((p) => p.state === 'Held' || p.state === 'Deposited')
+    .map((p) => p.amount_fils)
+    .sort((a, b) => a - b)
+  const smoothVault = vaultSeries.length > 2
+    ? vaultSeries.map((value, i, all) => {
+      const prev = all[Math.max(0, i - 1)]!
+      const next = all[Math.min(all.length - 1, i + 1)]!
+      return Math.round((prev + value + next) / 3)
+    })
+    : [props.vault.amountFils * 0.92, props.vault.amountFils * 0.96, props.vault.amountFils]
+
   return (
     <main className="page">
       <div className="page-head">
         <div>
-          <p className="eyebrow">{formatDubaiLong()} · Dubai</p>
-          <h1>Workforce overview</h1>
+          <p className="eyebrow">{formatDubaiLong()} · {ar ? 'دبي' : 'Dubai'}</p>
+          <h1>{ar ? 'نظرة عامة على القوى العاملة' : 'Workforce overview'}</h1>
         </div>
-        <button className="cta-dark" onClick={props.onReview}>Review queue ↗</button>
+        <button className="cta-dark" onClick={props.onReview}>{ar ? 'مراجعة القائمة ↗' : 'Review queue ↗'}</button>
       </div>
       <section className="bento">
         <article className="hero hero-grid">
           <div className="hero-top">
             <div className="hero-copy">
-              <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                <div className="micro">TOTAL ACTIVE WORKFORCE</div>
-                <span className="glass" data-testid="attendance-kpi">+<bdi dir="ltr">{((props.snap.attendancePresentToday / Math.max(props.snap.employees.length, 1)) * 100).toFixed(1)}%</bdi> attendance</span>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <div className="micro">{ar ? 'إجمالي القوى العاملة النشطة' : 'TOTAL ACTIVE WORKFORCE'}</div>
+                <span className="glass" data-testid="attendance-kpi">+<bdi dir="ltr">{((props.snap.attendancePresentToday / Math.max(props.snap.employees.length, 1)) * 100).toFixed(1)}%</bdi> {ar ? 'حضور' : 'attendance'}</span>
               </div>
               <div className="hero-num tabular-nums"><bdi dir="ltr">{formatCount(props.active)}</bdi></div>
-              <div className="hero-sub"><bdi dir="ltr">{formatCount(props.snap.attendancePresentToday)}</bdi> present today · <bdi dir="ltr">{formatCount(props.snap.employees.length)}</bdi> headcount</div>
+              <div className="hero-sub"><bdi dir="ltr">{formatCount(props.snap.attendancePresentToday)}</bdi> {ar ? 'حاضرون اليوم' : 'present today'} · <bdi dir="ltr">{formatCount(props.snap.employees.length)}</bdi> {ar ? 'إجمالي' : 'headcount'}</div>
             </div>
             <div className="hero-tools">
-              <button className="period-pill">Last 30 days ▾</button>
+              <button className="period-pill">{ar ? 'آخر 30 يوماً ▾' : 'Last 30 days ▾'}</button>
               <button className="circle-btn" aria-label="Attendance period">◌</button>
             </div>
           </div>
-          <div className="bars" aria-hidden="true">
-            {bars.map((count, i) => (
-              <span key={days[i]} className={`bar ${days[i] === '2026-12-30' ? 'on' : ''}`} style={{ height: `${Math.max(22, Math.round((count / Math.max(maxBar, 1)) * 100))}%` }} />
-            ))}
+          <div className="bars" role="img" aria-label="30 day attendance">
+            {series.map((point, i) => {
+              const height = Math.max(8, Math.round(((point.present - Y_MIN) / (Y_MAX - Y_MIN)) * 100))
+              return (
+                <button
+                  key={point.date}
+                  type="button"
+                  className={`bar ${i === hover ? 'on' : ''}`}
+                  style={{ height: `${height}%` }}
+                  aria-label={`${formatCount(point.present)} present ${formatDubaiShort(point.date)}`}
+                  onClick={() => setHover(i)}
+                  onMouseEnter={() => setHover(i)}
+                />
+              )
+            })}
           </div>
-          <div className="tooltip"><bdi dir="ltr">{formatCount(present)}</bdi> present<br />{formatDubaiShort('2026-12-30')}</div>
+          <div className="tooltip"><bdi dir="ltr">{formatCount(selected.present)}</bdi> present<br />{formatDubaiShort(selected.date)}</div>
         </article>
         <article className="hero hero-grid">
-          <div className="micro">PENDING APPROVALS</div>
-          <div className="hero-num" data-testid="pending-count"><bdi dir="ltr">{props.pendingCount}</bdi> <span style={{ fontSize: 22, fontWeight: 400 }}>pending</span></div>
+          <div className="micro">{ar ? 'الموافقات المعلقة' : 'PENDING APPROVALS'}</div>
+          <div className="hero-num" data-testid="pending-count"><bdi dir="ltr">{props.pendingCount}</bdi> <span style={{ fontSize: 22, fontWeight: 400 }}>{ar ? 'معلق' : 'pending'}</span></div>
           <div className="deck">
             <div className="deck-back" />
             <div className="deck-mid" />
@@ -83,7 +112,7 @@ export function OverviewPage(props: {
           </div>
         </article>
         <article className="card">
-          <div className="page-head"><h2>Recent activity</h2><span>View all →</span></div>
+          <div className="page-head"><h2>{ar ? 'النشاط الأخير' : 'Recent activity'}</h2><span>{ar ? 'عرض الكل →' : 'View all →'}</span></div>
           {props.snap.activity.map((row) => {
             const amountAt = row.summary.lastIndexOf(' · AED ')
             const description = amountAt >= 0 ? row.summary.slice(0, amountAt) : row.summary
@@ -100,10 +129,10 @@ export function OverviewPage(props: {
           })}
         </article>
         <div className="kpi-grid">
-          <Kpi icon="camp" label="Camp Capacity" value={`${beds ? ((occupied / beds) * 100).toFixed(1) : '0'}%`} sub="Occupied beds / camp beds" series={props.snap.camps.map((c) => c.capacity_beds)} />
-          <Kpi icon="site" label="Sites Active" value={formatCount(props.snap.settings.site_count)} sub="100% operational" series={props.snap.sites.map((_, i) => i + 1)} />
-          <Kpi icon="wps" label="WPS Ready" value={`${((props.ready / props.snap.employees.length) * 100).toFixed(1)}%`} sub={`${formatCount(props.ready)} / ${formatCount(props.snap.employees.length)} staff`} />
-          <Kpi icon="pdc" label="PDC Vault" value={formatAedCompact(props.vault.amountFils)} sub={`${props.vault.count} cheques held`} series={props.snap.pdcs.filter((p) => p.state === 'Held' || p.state === 'Deposited').map((p) => p.amount_fils)} />
+          <Kpi icon="camp" label={ar ? 'سعة السكن' : 'Camp Capacity'} value={`${beds ? ((occupied / beds) * 100).toFixed(1) : '0'}%`} sub={ar ? 'الأسرّة المشغولة' : 'Occupied beds / camp beds'} series={occupancySeries} />
+          <Kpi icon="site" label={ar ? 'المواقع النشطة' : 'Sites Active'} value={formatCount(props.snap.settings.site_count)} sub={ar ? 'تشغيل كامل' : '100% operational'} series={sitesSeries} />
+          <Kpi icon="wps" label={ar ? 'جاهز لنظام حماية الأجور' : 'WPS Ready'} value={`${((props.ready / props.snap.employees.length) * 100).toFixed(1)}%`} sub={`${formatCount(props.ready)} / ${formatCount(props.snap.employees.length)} staff`} series={wpsSeries} />
+          <Kpi icon="pdc" label={ar ? 'خزينة الشيكات' : 'PDC Vault'} value={formatAedCompact(props.vault.amountFils)} sub={`${props.vault.count} cheques held`} series={smoothVault} />
         </div>
       </section>
     </main>

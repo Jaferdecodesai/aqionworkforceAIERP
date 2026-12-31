@@ -6,10 +6,23 @@ import type { Actor } from './db/repository'
 import type { SeedSnapshot } from './db/schema'
 import { can, type Role } from './rbac/can'
 import { FloatingCapsuleBar, TABS, type Tab } from './shell/FloatingCapsuleBar'
+import { BottomTabBar } from './shell/BottomTabBar'
 import { OverviewPage } from './modules/overview/OverviewPage'
 import { OpsWorkspace, RAILS } from './modules/ops/OpsWorkspace'
 import { EssApp } from './modules/ess/EssApp'
 import { Kiosk } from './modules/kiosk/Kiosk'
+
+const THEME_KEY = 'aqion-theme'
+
+function readStoredTheme(): 'light' | 'obsidian' {
+  try {
+    const saved = localStorage.getItem(THEME_KEY)
+    if (saved === 'obsidian' || saved === 'light') return saved
+  } catch {
+    /* private mode */
+  }
+  return 'light'
+}
 
 const PERSONAS: { role: Role; label: string; employeeId: string | null }[] = [
   { role: 'Super Admin', label: 'Super Admin', employeeId: null },
@@ -41,7 +54,7 @@ export function App() {
   const [snap, setSnap] = useState<SeedSnapshot | null>(null)
   const [bootError, setBootError] = useState('')
   const [route, setRoute] = useState(parseRoute)
-  const [themeManual, setThemeManual] = useState<'light' | 'obsidian' | null>(null)
+  const [theme, setTheme] = useState<'light' | 'obsidian'>(readStoredTheme)
   const [locale, setLocale] = useState<'en' | 'ar'>('en')
   const [persona, setPersona] = useState(() => {
     const saved = localStorage.getItem('aqion-persona')
@@ -60,7 +73,6 @@ export function App() {
   const [hydratedMs, setHydratedMs] = useState(0)
 
   const ops = route.tab !== 'Overview' && route.tab !== 'ESS' && route.tab !== 'Kiosk'
-  const theme = themeManual ?? (route.tab === 'Overview' || route.tab === 'ESS' ? 'light' : 'obsidian')
 
   async function refresh() {
     setSnap(await repo.getSnapshot())
@@ -80,8 +92,13 @@ export function App() {
     document.documentElement.dataset.theme = theme
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
     document.documentElement.lang = locale
-    document.body.classList.toggle('ops-light', ops && theme === 'light')
-  }, [theme, locale, ops])
+    document.body.classList.toggle('ops-light', theme === 'light')
+    try {
+      localStorage.setItem(THEME_KEY, theme)
+    } catch {
+      /* private mode */
+    }
+  }, [theme, locale])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -147,7 +164,7 @@ export function App() {
         tab={route.tab as Tab}
         onTab={openTab}
         onSearch={() => setSearchOpen(true)}
-        onTheme={() => setThemeManual(theme === 'light' ? 'obsidian' : 'light')}
+        onTheme={() => setTheme(theme === 'light' ? 'obsidian' : 'light')}
         onLocale={() => setLocale(locale === 'en' ? 'ar' : 'en')}
         onPersona={() => setPersonaOpen(true)}
         initials={persona.role === 'Super Admin' ? 'LN' : persona.label.slice(0, 2).toUpperCase()}
@@ -165,6 +182,7 @@ export function App() {
           expiring={expiring.length}
           ready={wpsReadyCount(snap.employees)}
           active={activeWorkforce(snap.employees)}
+          locale={locale}
           onReview={() => openTab('Camps')}
         />
       )}
@@ -189,8 +207,11 @@ export function App() {
           expiring={expiring.length}
           missing={missing.length}
           vault={vault}
+          locale={locale}
         />
       )}
+
+      <BottomTabBar tab={route.tab as Tab} locale={locale} onTab={openTab} />
 
       {searchOpen && (
         <div className="modal" role="dialog" aria-label="Command search">

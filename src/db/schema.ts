@@ -302,5 +302,5 @@ export interface SeedSnapshot {
   roleRevisions: RoleRevision[]
 }
 
-export const SEED_VERSION = 9
+export const SEED_VERSION = 10
 export const SCHEMA_VERSION = 6
