@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "aqionworkforce-erp",
+  "compatibility_date": "2026-12-31",
+  "upload_source_maps": true,
+  "assets": {
+    "directory": "./dist/",
+    "not_found_handling": "single-page-application"
+  },
+  "vars": {
+    "APP_ENV": "sandbox",
+    "DEMO_DATA_BADGE": "Demo Sandbox · Sample data",
+    "DEFAULT_TIMEZONE": "Asia/Dubai",
+    "DEFAULT_THEME": "light"
+  }
+}

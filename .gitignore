@@ -1,0 +1,10 @@
+node_modules
+dist-ssr
+*.local
+*.log
+playwright-report
+test-results
+.wrangler
+coverage
+test-artifacts
+.DS_Store

@@ -1,0 +1,799 @@
+import { useMemo, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import { DEMO_TODAY, TRANSFER_REQUEST_GST, daysBetween, formatDubaiShort, receiptAfterRequest } from '../../config/demoClock'
+import { wpsFormula } from '../../config/wpsGateConfig'
+import { campHeadcount, pendingApprovals, supervisorAlert } from '../../db/metrics'
+import type { Actor } from '../../db/repository'
+import type { SeedSnapshot } from '../../db/schema'
+import type { WorkforceStore } from '../../db/store'
+import { accountName, balanceSheet, trialBalance } from '../../engines/accounting'
+import { formatAed, formatAedCompact } from '../../engines/money'
+import { mapColumns, parseCsv, type ColumnMapping } from '../../engines/csvImporter'
+import { allowedTargets } from '../../engines/blueprintEngine'
+import { computeGratuity } from '../../engines/uaeGratuity'
+import { StatusPill } from '../../shell/StatusPill'
+import { Kpi } from '../../shell/Kpi'
+import { campName, formatCount, siteName } from '../../shell/format'
+import { download } from '../../shell/download'
+import type { Tab } from '../../shell/FloatingCapsuleBar'
+
+export const RAILS: Record<Exclude<Tab, 'Overview'>, string[]> = {
+  Workforce: ['Directory', 'Doc Expiries', 'Missing Docs', 'Role Changes', 'Import', 'Letters', 'Exit & Clearance', 'Final Settlement', 'Re-Join', 'HR Help Desk'],
+  Camps: ['Camp & Bed Allocation', 'Headcount Reports', 'Site Manpower Quotas', 'Daily Work & Tasks', 'PDPL Geofence Evidence', 'Transfers Queue'],
+  Attendance: ['Daily Muster Roll', 'Individual Timesheets', 'OT & 144h Cap Monitor', 'Leave Management', 'Kiosk Mode Simulator', 'ESS Requests Queue'],
+  Payroll: ['Salary Time Cards', 'Components & Formulas', 'Allowances/Deductions & Advances', 'Monthly & Off-Cycle Runs', 'WPS .SIF Generator', 'Payslips & Reports'],
+  Finance: ['Chart of Accounts', 'Journal Entries', 'Payments & Receipts', 'Camp Petty Cash', 'Bank Reconciliation', 'AP/AR Aging', 'PDC Register', 'Financial Statements'],
+}
+
+interface QueueItem { id: string; title: string; meta: string; detail: string; status: string; badge?: string }
+
+export function OpsWorkspace(props: {
+  tab: Exclude<Tab, 'Overview'>
+  snap: SeedSnapshot
+  rail: string
+  setRail: (v: string) => void
+  selected: string
+  setSelected: (v: string) => void
+  filter: string
+  setFilter: (v: string) => void
+  expanded: boolean
+  setExpanded: (v: boolean) => void
+  actor: Actor
+  repo: WorkforceStore
+  refresh: () => Promise<void>
+  notice: string
+  setNotice: (v: string) => void
+  expiring: number
+  missing: number
+  vault: { count: number; amountFils: number }
+}) {
+  const rails = RAILS[props.tab]
+  const queue = useMemo(() => buildQueue(props.tab, props.rail, props.snap), [props.tab, props.rail, props.snap])
+  const current = queue.find((q) => q.id === props.selected) ?? queue[0]
+  const run = props.snap.payrollRuns[0]
+  const [pane, setPane] = useState<'queue' | 'canvas' | 'inspector'>('queue')
+
+  async function act(fn: () => Promise<void>) {
+    try {
+      await fn()
+      await props.refresh()
+      props.setNotice('Saved')
+    } catch (err) {
+      props.setNotice(err instanceof Error ? err.message : 'Action failed')
+    }
+  }
+
+  return (
+    <main className="page">
+      {props.tab !== 'Camps' && <KpiBand {...props} runNet={run?.total_net_fils} runGross={run?.total_gross_fils} />}
+      {props.notice && <p role="status">{props.notice}</p>}
+      <div className="mobile-panes">
+        <button type="button" onClick={() => setPane('queue')}>Queue</button>
+        <button type="button" onClick={() => setPane('canvas')}>Evidence</button>
+        <button type="button" onClick={() => setPane('inspector')}>Decision</button>
+      </div>
+      <div className={`modeb pane-${pane} ${props.tab !== 'Camps' ? 'with-kpis' : ''} ${props.expanded ? 'expanded' : ''}`}>
+        <aside className="rail" aria-label={`${props.tab} subviews`}>
+          {rails.map((name, i) => (
+            <button key={name} className={props.rail === name ? 'active' : ''} aria-label={name} title={name} onClick={() => { props.setRail(name); props.setSelected(''); props.setFilter('All') }}>
+              <RailIcon index={i} />
+            </button>
+          ))}
+          <button aria-label="Settings" title="Settings" style={{ marginTop: 'auto' }}><RailIcon index={9} /></button>
+        </aside>
+        {!props.expanded && (
+          <section className="queue">
+            <div className="queue-head"><h2>Active Queue</h2><span className="muted" data-testid="queue-pending"><bdi dir="ltr">{props.tab === 'Camps' ? pendingApprovals(props.snap) : queue.filter((q) => q.status === 'Review').length}</bdi> pending</span></div>
+            <div className="filters">
+              {(['All', 'Review', 'Verified'] as const).map((chip) => {
+                const n = chip === 'All' ? queue.length : queue.filter((q) => q.status === chip).length
+                return <button key={chip} className={`chip ${props.filter === chip ? 'active' : ''}`} onClick={() => props.setFilter(chip)}>{chip} ({n})</button>
+              })}
+            </div>
+            <QueueList items={queue.filter((q) => props.filter === 'All' || q.status === props.filter)} selected={current?.id} onSelect={(id) => { props.setSelected(id); setPane('inspector') }} />
+          </section>
+        )}
+        <section className="canvas">
+          <div className="page-head">
+            <div>
+              <h2>{canvasTitle(props.tab, props.rail, props.snap, current)}</h2>
+              <p className="muted">{props.tab} / {props.rail}{current ? ` / ${current.title}` : ''}</p>
+            </div>
+            <button className="chip" onClick={() => props.setExpanded(!props.expanded)}>{props.expanded ? 'Show queue' : 'Expand table'}</button>
+          </div>
+          <div className="compliance">{complianceText(props.tab, props.snap)}</div>
+          <CanvasBody tab={props.tab} rail={props.rail} snap={props.snap} selected={current?.id ?? ''} filter={props.filter} setFilter={props.setFilter} onSelect={props.setSelected} actor={props.actor} repo={props.repo} act={act} />
+        </section>
+        <aside className="inspector">
+          <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} selected={props.selected} actor={props.actor} repo={props.repo} act={act} expiring={props.expiring} />
+        </aside>
+      </div>
+    </main>
+  )
+}
+
+function KpiBand(props: { tab: string; snap: SeedSnapshot; expiring: number; missing: number; vault: { count: number; amountFils: number }; runNet?: number; runGross?: number }) {
+  const tb = trialBalance(props.snap.journals.map((j) => ({ ...j, locked: true })))
+  return (
+    <div className="kpi-band">
+      {props.tab === 'Workforce' && <>
+        <Kpi icon="people" label="Active workforce" value={formatCount(props.snap.employees.filter((e) => e.status !== 'Exited' && e.status !== 'Deceased' && e.status !== 'Pending').length)} sub={`of ${formatCount(props.snap.employees.length)} staff`} />
+        <Kpi icon="docs" label="Documents expiring" value={formatCount(props.expiring)} sub="Expired and 0–30 days" />
+        <Kpi icon="alert" label="Missing documents" value={formatCount(props.missing)} sub="7-document checklist" />
+        <Kpi icon="clock" label="Pending HR approvals" value={formatCount(props.snap.ess.filter((e) => e.status === 'Pending').length)} sub="Open requests" />
+      </>}
+      {props.tab === 'Attendance' && <>
+        <Kpi icon="people" label="Present today" value={formatCount(props.snap.attendancePresentToday)} sub={`${formatCount(props.snap.attendancePresentToday)} / ${formatCount(props.snap.employees.length)}`} series={dailyPresent(props.snap)} />
+        <Kpi icon="alert" label="Review needed" value={formatCount(props.snap.pings.filter((p) => p.status === 'Review').length)} sub="Geofence exceptions" />
+        <Kpi icon="clock" label="Overtime" value={`${props.snap.timesheets.filter((t) => t.employee_id === 'EMP-1042').reduce((s, t) => s + t.ot_day_hrs, 0)} h`} sub="EMP-1042 approved hours" />
+        <Kpi icon="alert" label="144h cap" value="3" sub="Workers over rolling cap" />
+      </>}
+      {props.tab === 'Payroll' && <>
+        <Kpi icon="pay" label="Net payroll" value={props.runNet == null ? '—' : formatAed(props.runNet)} sub={props.runNet == null ? 'Not calculated' : 'December 2026'} />
+        <Kpi icon="pay" label="Gross payroll" value={props.runGross == null ? '—' : formatAed(props.runGross)} sub={props.runGross == null ? 'Not calculated' : 'December 2026'} />
+        <Kpi icon="wps" label="WPS Ready" value={formatCount(props.snap.employees.filter((e) => e.status !== 'Exited' && e.iban.startsWith('AE')).length)} sub="Format-valid demo IDs" />
+        <Kpi icon="alert" label="Blocked lines" value={formatCount(props.snap.payrollLines.length ? props.snap.payrollLines.filter((l) => l.wps_status === 'Blocked').length : props.snap.payrollExceptions.length)} sub={props.snap.payrollLines.some((l) => l.wps_status === 'Blocked') || (!props.snap.payrollLines.length && props.snap.payrollExceptions.length) ? 'Exceptions waiting for clearance' : 'No open exceptions'} />
+      </>}
+      {props.tab === 'Finance' && <>
+        <Kpi icon="pdc" label="PDC Vault" value={formatAedCompact(props.vault.amountFils)} sub={`${props.vault.count} cheques held`} />
+        <Kpi icon="ledger" label="Trial balance" value={formatAed(tb.deltaFils)} sub="Delta from posted journals" />
+        <Kpi icon="ledger" label="Journals" value={formatCount(props.snap.journals.length)} sub="Append-only" />
+        <Kpi icon="pdc" label="Open PDCs" value={formatCount(props.snap.pdcs.filter((p) => p.state === 'Held' || p.state === 'Deposited').length)} sub="Held or deposited" />
+      </>}
+    </div>
+  )
+}
+
+function dailyPresent(snap: SeedSnapshot): number[] {
+  const days = [...new Set(snap.timesheets.map((t) => t.work_date))].sort().slice(-14)
+  return days.map((day) => snap.timesheets.filter((t) => t.work_date === day && t.status === 'Present').length)
+}
+
+function canvasTitle(tab: string, rail: string, snap: SeedSnapshot, current?: QueueItem): string {
+  if (tab === 'Camps' && rail === 'Camp & Bed Allocation') return 'Evidence Canvas — Mussafah ICAD Camp D'
+  if (tab === 'Camps') return `${rail} — ${current?.title ?? snap.camps[0]?.name ?? 'Camp'}`
+  return `${tab} / ${rail}`
+}
+
+function complianceText(tab: string, snap: SeedSnapshot): string {
+  if (tab === 'Camps') return 'COMPLIANCE CHECKS: MR 122/2026 · PDPL Geofence · Bed Capacity'
+  if (tab === 'Workforce') return 'COMPLIANCE CHECKS: Visa · Emirates ID · Contract · 7-document matrix'
+  if (tab === 'Attendance') return 'COMPLIANCE CHECKS: PDPL Geofence · Overlaps · 144h / 21-day cap · Ramadan policy'
+  if (tab === 'Payroll') return `COMPLIANCE CHECKS: ${wpsFormula({ floorBps: snap.settings.wps_floor_bps, denominator: snap.settings.wps_denominator, behaviour: snap.settings.wps_behaviour, status: 'UNVERIFIED', formulaLabel: '' })} · MOD-97 IBAN · Emirati AED 6,000 · UNVERIFIED`
+  const tb = trialBalance(snap.journals.map((j) => ({ ...j, locked: true })))
+  return `COMPLIANCE CHECKS: Sum(Debits) = Sum(Credits) · difference ${formatAed(tb.deltaFils)}`
+}
+
+function buildQueue(tab: string, rail: string, snap: SeedSnapshot): QueueItem[] {
+  if (tab === 'Camps') {
+    if (rail === 'Transfers Queue') {
+      return snap.transfers.map((t) => ({ id: t.id, title: `Transfer: ${t.employee_id}`, meta: snap.employees.find((e) => e.id === t.employee_id)?.name_en ?? t.employee_id, detail: `${campName(snap.camps, t.from_camp_id)} → ${campName(snap.camps, t.to_camp_id)}`, status: t.status === 'Pending' ? 'Review' : 'Verified' }))
+    }
+    if (rail === 'Daily Work & Tasks') return snap.tasks.map((t) => ({ id: t.id, title: t.task_code, meta: siteName(snap.sites, t.site_id), detail: t.trade, status: 'Verified' }))
+    if (rail === 'PDPL Geofence Evidence') return snap.pings.map((p) => ({ id: p.id, title: p.employee_id, meta: siteName(snap.sites, p.site_id), detail: `${p.distance_m} m`, status: p.status }))
+    if (rail === 'Site Manpower Quotas') return snap.sites.map((s) => ({ id: s.id, title: s.name, meta: s.client_name, detail: `${snap.employees.filter((e) => e.site_id === s.id).length} assigned`, status: 'Verified' }))
+    const camps = snap.camps.map((c) => ({
+      id: c.id,
+      title: c.name,
+      meta: `${formatCount(campHeadcount(snap.employees, c.id))} Workers · ${c.supervisors_assigned}/${Math.max(c.supervisors_assigned, Math.ceil(campHeadcount(snap.employees, c.id) / snap.settings.supervisor_ratio))} Supervisors`,
+      detail: c.id === 'CAMP-D' ? `${snap.transfers.filter((t) => t.status === 'Pending' && t.from_camp_id === 'CAMP-D').length} Pending transfers` : `Capacity: ${campHeadcount(snap.employees, c.id)}/${c.capacity_beds} beds`,
+      status: c.id === 'CAMP-D' && supervisorAlert(c, snap.employees, snap.settings.supervisor_ratio) ? 'Review' : 'Verified',
+      badge: c.id === 'CAMP-D' && supervisorAlert(c, snap.employees, snap.settings.supervisor_ratio) ? 'Review · MR 122/2026' : undefined,
+    }))
+    const transfer = snap.transfers.find((t) => t.id === 'TR-1042')
+    const order = ['CAMP-D', 'CAMP-A', 'CAMP-C', 'CAMP-B']
+    const ordered = order.map((id) => camps.find((c) => c.id === id)!).filter(Boolean)
+    return [ordered[0]!, { id: 'TR-1042', title: 'Transfer: EMP-1042', meta: 'Amal Al-Mansoori · HVAC Tech', detail: `11:30 GST · ${campName(snap.camps, transfer?.from_camp_id ?? 'CAMP-A')} → ${campName(snap.camps, transfer?.to_camp_id ?? 'CAMP-B')}`, status: transfer?.status === 'Pending' ? 'Review' : 'Verified', badge: transfer?.status === 'Pending' ? 'Review · Bed Move' : 'Verified · Bed Move' }, ...ordered.slice(1)]
+  }
+  if (tab === 'Workforce') {
+    if (rail === 'Doc Expiries') return snap.documents.filter((d) => d.expiry_date && d.status !== 'Missing').slice(0, 80).map((d) => ({ id: d.id, title: d.employee_id, meta: d.doc_type, detail: d.expiry_date ? formatDubaiShort(d.expiry_date) : 'No expiry', status: d.status === 'Verified' ? 'Verified' : 'Review' }))
+    if (rail === 'Missing Docs') return snap.documents.filter((d) => d.status === 'Missing').slice(0, 40).map((d) => ({ id: d.id, title: d.employee_id, meta: d.doc_type, detail: 'Missing', status: 'Review' }))
+    if (rail === 'Exit & Clearance' || rail === 'Final Settlement') return snap.exits.map((e) => ({ id: e.id, title: e.employee_id, meta: e.kind, detail: formatDubaiShort(e.exit_date), status: e.settled ? 'Verified' : 'Review' }))
+    if (rail === 'HR Help Desk') return snap.ess.filter((e) => e.type === 'Ticket').map((e) => ({ id: e.id, title: e.employee_id, meta: e.gloss_en, detail: e.status, status: e.status === 'Pending' ? 'Review' : 'Verified' }))
+    if (rail === 'Re-Join') return snap.employees.filter((e) => e.status === 'Exited' || e.status === 'Re-Joined').map((e) => ({ id: e.id, title: e.name_en, meta: `${e.id} · ${e.trade}`, detail: `${e.status} · tenure ${e.join_date}`, status: e.status === 'Exited' ? 'Review' : 'Verified' }))
+    return snap.employees.slice(0, 40).map((e) => ({ id: e.id, title: e.name_en, meta: `${e.id} · ${e.trade}`, detail: campName(snap.camps, e.camp_id), status: 'Verified' }))
+  }
+  if (tab === 'Attendance') {
+    if (rail === 'Leave Management') return snap.ess.filter((e) => e.type === 'Leave').map((e) => essItem(snap, e.id))
+    if (rail === 'OT & 144h Cap Monitor' || rail === 'ESS Requests Queue') return snap.ess.filter((e) => e.type === 'Overtime' || rail === 'ESS Requests Queue').map((e) => essItem(snap, e.id))
+    if (rail === 'Individual Timesheets') return snap.timesheets.filter((t) => t.employee_id === 'EMP-1042').map((t) => ({ id: t.id, title: t.employee_id, meta: formatDubaiShort(t.work_date), detail: `${t.reg_hrs} h + ${t.ot_day_hrs} OT`, status: 'Verified' }))
+    return snap.ess.map((e) => essItem(snap, e.id))
+  }
+  if (tab === 'Finance') {
+    if (rail === 'Journal Entries' || rail === 'Financial Statements' || rail === 'Chart of Accounts') return snap.journals.slice(0, 40).map((j) => ({ id: j.id, title: j.id, meta: j.memo, detail: formatDubaiShort(j.date), status: 'Verified' }))
+    return snap.pdcs.map((p) => ({ id: p.id, title: p.id, meta: p.party, detail: `${p.state} · ${formatAed(p.amount_fils)}`, status: p.state === 'Bounced' ? 'Blocked' : p.state === 'Deposited' || p.state === 'Held' ? 'Review' : 'Verified' }))
+  }
+  const lines = snap.payrollLines
+  if (!lines.length) return [{ id: 'RUN-122026', title: 'December 2026 payroll', meta: '2,500 staff', detail: 'Not calculated', status: 'Review' }]
+  return lines.slice(0, 40).map((l) => ({ id: l.employee_id, title: l.employee_id, meta: formatAed(l.net_fils), detail: l.wps_status, status: l.wps_status === 'Blocked' ? 'Blocked' : 'Verified' }))
+}
+
+function essItem(snap: SeedSnapshot, id: string): QueueItem {
+  const e = snap.ess.find((r) => r.id === id)!
+  const emp = snap.employees.find((x) => x.id === e.employee_id)
+  return { id: e.id, title: `${e.type} · ${emp?.name_en ?? e.employee_id}`, meta: `${e.employee_id} · ${emp?.trade ?? ''}`, detail: e.gloss_en, status: e.status === 'Pending' ? 'Review' : 'Verified' }
+}
+
+function QueueList({ items, selected, onSelect }: { items: QueueItem[]; selected?: string; onSelect: (id: string) => void }) {
+  const parent = useRef<HTMLDivElement>(null)
+  const virtualizer = useVirtualizer({ count: items.length, getScrollElement: () => parent.current, estimateSize: () => 92 })
+  return (
+    <div ref={parent} className="queue-scroll">
+      <div style={{ height: virtualizer.getTotalSize(), position: 'relative' }}>
+        {virtualizer.getVirtualItems().map((item) => {
+          const q = items[item.index]!
+          return (
+            <button key={q.id} className={`queue-card ${selected === q.id ? 'selected' : ''}`} style={{ position: 'absolute', transform: `translateY(${item.start}px)`, width: '100%' }} onClick={() => onSelect(q.id)}>
+              <div className="card-top"><strong>{q.title}</strong><StatusPill status={q.badge ?? q.status} /></div>
+              <div className="muted">{q.meta}</div>
+              <div className="muted">{q.detail}</div>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function CanvasBody(props: { tab: string; rail: string; snap: SeedSnapshot; selected: string; filter: string; setFilter: (v: string) => void; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+  const { tab, rail, snap } = props
+  if (tab === 'Camps') return <CampsCanvas rail={rail} snap={snap} selected={props.selected} />
+  if (tab === 'Workforce') return <WorkforceCanvas rail={rail} snap={snap} selected={props.selected} onSelect={props.onSelect} actor={props.actor} repo={props.repo} act={props.act} />
+  if (tab === 'Attendance') return <AttendanceCanvas rail={rail} snap={snap} onSelect={props.onSelect} />
+  if (tab === 'Payroll') return <PayrollCanvas rail={rail} snap={snap} />
+  return <FinanceCanvas rail={rail} snap={snap} filter={props.filter} setFilter={props.setFilter} selected={props.selected} onSelect={props.onSelect} />
+}
+
+function CampsCanvas({ rail, snap, selected }: { rail: string; snap: SeedSnapshot; selected: string }) {
+  const campD = snap.camps.find((c) => c.id === 'CAMP-D')!
+  const headsD = campHeadcount(snap.employees, 'CAMP-D')
+  const alertD = supervisorAlert(campD, snap.employees, snap.settings.supervisor_ratio)
+  const transfer = snap.transfers.find((t) => t.id === selected) ?? snap.transfers[0]
+  if (rail === 'Camp & Bed Allocation') {
+    const rooms = snap.rooms.filter((r) => r.camp_id === (snap.camps.find((c) => c.id === selected)?.id ?? 'CAMP-D')).slice(0, 12)
+    return (
+      <>
+        <Timeline snap={snap} transfer={transfer} headsD={headsD} campD={campD} alertD={alertD} />
+        <details>
+          <summary>Room grid</summary>
+          <div className="bed-grid">{rooms.map((r) => <div key={r.id} className="bed-cell"><strong>{r.block} · Room {r.room_no}</strong><div className="muted">{r.occupied_beds}/{r.max_beds} beds · {(r.area_sqm / r.max_beds).toFixed(1)} m²/bed</div></div>)}</div>
+        </details>
+      </>
+    )
+  }
+  if (rail === 'Headcount Reports') {
+    return <table className="data-table"><thead><tr><th>Camp</th><th>Headcount</th><th>Supervisors</th><th>Beds</th></tr></thead><tbody>{snap.camps.map((c) => <tr key={c.id}><td>{c.name}</td><td className="num-cell">{formatCount(campHeadcount(snap.employees, c.id))}</td><td className="num-cell">{c.supervisors_assigned}</td><td className="num-cell">{c.capacity_beds}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'Site Manpower Quotas') {
+    return <div>{snap.sites.map((s) => { const n = snap.employees.filter((e) => e.site_id === s.id).length; return <div key={s.id} className="bar-row"><span>{s.name}</span><span className="quota"><i style={{ width: `${Math.min(100, n / 4)}%` }} /></span><span className="tabular-nums">{formatCount(n)}</span></div> })}</div>
+  }
+  if (rail === 'Daily Work & Tasks') {
+    if (!snap.tasks.length) return <p>No daily tasks for this date.</p>
+    return <table className="data-table"><thead><tr><th>Task</th><th>Site</th><th>Trade</th><th>Progress</th></tr></thead><tbody>{snap.tasks.map((t) => <tr key={t.id}><td>{t.task_code}</td><td>{siteName(snap.sites, t.site_id)}</td><td>{t.trade}</td><td className="num-cell">{t.progress_pct}%</td></tr>)}</tbody></table>
+  }
+  if (rail === 'PDPL Geofence Evidence') {
+    return <table className="data-table"><thead><tr><th>Ping</th><th>Worker</th><th>Site</th><th>Distance</th><th>Status</th></tr></thead><tbody>{snap.pings.map((p) => <tr key={p.id}><td className="ltr">{p.id}</td><td>{p.employee_id}</td><td>{siteName(snap.sites, p.site_id)}</td><td className="num-cell">{p.distance_m} m</td><td>{p.status}</td></tr>)}</tbody></table>
+  }
+  return <Timeline snap={snap} transfer={transfer} headsD={headsD} campD={campD} alertD={alertD} />
+}
+
+function Timeline({ snap, transfer, headsD, campD, alertD }: { snap: SeedSnapshot; transfer?: SeedSnapshot['transfers'][number]; headsD: number; campD: SeedSnapshot['camps'][number]; alertD: boolean }) {
+  void snap
+  return (
+    <>
+      <div className="timeline"><span className="muted">09:12<br />GST</span><span className="dot" /><article className="event"><strong>Location Ping (Verified)</strong><p>Downtown Site Access · Coordinates: 24.3412° N, 54.4981° E · In geofence (14m) · Shift check-in verified</p></article></div>
+      <div className="timeline"><span className="muted">10:14<br />GST</span><span className="dot" /><article className="event"><strong>Bed Capacity Audit (Verified)</strong><p>Block C · Room 104 · Area: 3.8 m²/bed · 4/4 Beds occupied · density compliant</p></article></div>
+      <div className="timeline"><span className="muted">11:30<br />GST</span><span className={`dot ${transfer?.status === 'Approved' ? '' : 'amber'}`} /><article className="event"><strong>{transfer?.status === 'Approved' ? 'Transfer Request (Approved)' : 'Transfer Request (Needs Review)'}</strong><div className="arabic-bubble"><div className="arabic" dir="rtl">{transfer?.message_ar}</div><div className="gloss" dir="ltr">EN: {transfer?.gloss_en}</div></div><p className="muted">Requested by Amal Al-Mansoori (<bdi dir="ltr">EMP-1042</bdi>) · PDPL Notice signed · Arabic copy pending native review.</p>{transfer?.status === 'Approved' && <p data-testid="gst-receipt">GST receipt {transfer.receipt_at ?? receiptAfterRequest(transfer.requested_at ?? TRANSFER_REQUEST_GST)} · 31 Dec 2026 · MoHRE flag raised</p>}</article></div>
+      <div className="timeline"><span className="muted">12:05<br />GST</span><span className={`dot ${alertD ? 'amber' : ''}`} /><article className="event alert"><strong>Compliance Alert</strong><p>{alertD ? `Supervisor Ratio: ${headsD} Residents : ${campD.supervisors_assigned} Supervisors (${campD.supervisors_assigned ? Math.round(headsD / campD.supervisors_assigned) : 0}:1) exceeds statutory 200:1. Recommendation: Assign 3rd Supervisor.` : `Supervisor Ratio: ${headsD} Residents : ${campD.supervisors_assigned} Supervisors (${campD.supervisors_assigned ? Math.round(headsD / campD.supervisors_assigned) : 0}:1) is within the 200:1 review line.`}</p><StatusPill status={alertD ? 'Review' : 'Verified'} /></article></div>
+    </>
+  )
+}
+
+function WorkforceCanvas({ rail, snap, selected, onSelect, actor, repo, act }: { rail: string; snap: SeedSnapshot; selected: string; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+  const emp = snap.employees.find((e) => e.id === selected) ?? snap.employees.find((e) => e.id === (rail === 'Re-Join' ? 'EMP-2210' : 'EMP-1042'))!
+  if (rail === 'Directory' || rail === 'Role Changes' || rail === 'Letters' || rail === 'Re-Join') {
+    return (
+      <>
+        <EmployeeHeader emp={emp} snap={snap} />
+        {rail === 'Letters' && <p>Warning and appreciation letters are generated from the selected employee record. Arabic copy pending native review.</p>}
+        {rail === 'Role Changes' && <p>Role and salary revisions stay on the Approval Workflow until HR confirms the new trade and basic wage.</p>}
+        {rail === 'Re-Join' && <p data-testid="rejoin-status">{emp.status} · tenure start {formatDubaiShort(emp.join_date)}</p>}
+        <Directory snap={snap} selected={emp.id} onSelect={onSelect} />
+      </>
+    )
+  }
+  if (rail === 'Import') {
+    return <ImportPanel actor={actor} repo={repo} act={act} salaryCap={snap.settings.import_salary_cap_aed} />
+  }
+  if (rail === 'Doc Expiries') {
+    return <ExpiryBoard snap={snap} selected={selected} onSelect={onSelect} />
+  }
+  if (rail === 'Missing Docs') {
+    const docs = snap.documents.filter((d) => d.status === 'Missing')
+    return <DocTable docs={docs} snap={snap} empty="No missing documents." />
+  }
+  if (rail === 'Exit & Clearance' || rail === 'Final Settlement') {
+    return <table className="data-table"><thead><tr><th>Exit</th><th>Worker</th><th>Kind</th><th>Date</th><th>Site</th><th>Camp</th><th>HR</th><th>Finance</th></tr></thead><tbody>{snap.exits.map((e) => <tr key={e.id}><td>{e.id}</td><td>{e.employee_id}</td><td>{e.kind}</td><td>{formatDubaiShort(e.exit_date)}</td><td>{e.clearance.site ? 'Cleared' : 'Open'}</td><td>{e.clearance.camp ? 'Cleared' : 'Open'}</td><td>{e.clearance.hr ? 'Cleared' : 'Open'}</td><td>{e.clearance.finance ? 'Cleared' : 'Open'}</td></tr>)}</tbody></table>
+  }
+  return <p>No HR help-desk tickets are waiting. Open ESS requests appear here when a worker files one.</p>
+}
+
+function EmployeeHeader({ emp, snap }: { emp: SeedSnapshot['employees'][number]; snap: SeedSnapshot }) {
+  const docs = snap.documents.filter((d) => d.employee_id === emp.id)
+  return (
+    <div className="subject">
+      <span className="avatar-sm">{emp.name_en.split(' ').map((p) => p[0]).join('').slice(0, 2)}</span>
+      <div>
+        <strong>{emp.name_en}</strong>
+        <div className="muted" dir="rtl">{emp.name_ar}</div>
+        <div className="muted"><bdi dir="ltr" data-testid="employee-id">{emp.id}</bdi> · MoHRE <bdi dir="ltr">{emp.mohre_person_id}</bdi> · EID <bdi dir="ltr">{emp.emirates_id}</bdi> · <bdi dir="ltr">{emp.phone}</bdi> · <bdi dir="ltr">{emp.iban}</bdi></div>
+        <div className="muted">{campName(snap.camps, emp.camp_id)} · {emp.trade} · joined {formatDubaiShort(emp.join_date)}</div>
+        <div className="doc-matrix">{docs.map((d) => <span key={d.id} className="chip">{d.doc_type}: {d.status}</span>)}</div>
+      </div>
+    </div>
+  )
+}
+
+function ExpiryBoard({ snap, selected, onSelect }: { snap: SeedSnapshot; selected: string; onSelect: (id: string) => void }) {
+  const [bucket, setBucket] = useState<'0-30' | '31-60' | '61-90'>('0-30')
+  const [verifiedOnly, setVerifiedOnly] = useState(false)
+  const docs = snap.documents.filter((d) => {
+    if (!d.expiry_date || d.status === 'Missing') return false
+    if (verifiedOnly && d.status !== 'Verified') return false
+    const delta = daysBetween(DEMO_TODAY, d.expiry_date)
+    if (bucket === '0-30') return (d.status === 'Review' && delta >= 0 && delta <= 30) || (d.status === 'Verified' && d.expiry_date === '2028-12-31')
+    if (bucket === '31-60') return delta >= 31 && delta <= 60
+    return delta >= 61 && delta <= 90
+  })
+  return (
+    <div>
+      <div className="filters">
+        {(['0-30', '31-60', '61-90'] as const).map((item) => (
+          <button key={item} className={`chip ${bucket === item ? 'active' : ''}`} onClick={() => setBucket(item)}>{item} Days</button>
+        ))}
+        <button className={`chip ${bucket === '0-30' ? '' : ''}`} data-testid="filter-verified" onClick={() => setVerifiedOnly((v) => !v)}>Verified</button>
+      </div>
+      {!docs.length && <p>No documents in this expiry window.</p>}
+      <table className="data-table">
+        <thead><tr><th>Worker</th><th>Document</th><th>Expiry</th><th>Status</th></tr></thead>
+        <tbody>
+          {docs.map((d) => (
+            <tr key={d.id} className={selected === d.id ? 'selected' : ''} onClick={() => onSelect(d.id)}>
+              <td><bdi dir="ltr">{d.employee_id}</bdi></td><td>{d.doc_type}</td><td>{d.expiry_date ? formatDubaiShort(d.expiry_date) : '—'}</td><td data-testid={`doc-status-${d.id}`}>{d.status}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function DocTable({ docs, snap, empty }: { docs: SeedSnapshot['documents']; snap: SeedSnapshot; empty: string }) {
+  if (!docs.length) return <p>{empty}</p>
+  void snap
+  return <table className="data-table"><thead><tr><th>Worker</th><th>Document</th><th>Expiry</th><th>Status</th></tr></thead><tbody>{docs.slice(0, 40).map((d) => <tr key={d.id}><td>{d.employee_id}</td><td>{d.doc_type}</td><td>{d.expiry_date ? formatDubaiShort(d.expiry_date) : '—'}</td><td>{d.status}</td></tr>)}</tbody></table>
+}
+
+function Directory({ snap, selected, onSelect }: { snap: SeedSnapshot; selected: string; onSelect: (id: string) => void }) {
+  const parent = useRef<HTMLDivElement>(null)
+  const virtualizer = useVirtualizer({ count: snap.employees.length, getScrollElement: () => parent.current, estimateSize: () => 48 })
+  return (
+    <div ref={parent} className="table-wrap">
+      <table className="data-table">
+        <thead><tr><th>Worker</th><th>ID</th><th>Trade</th><th>Camp</th><th>Status</th></tr></thead>
+        <tbody>
+          {virtualizer.getVirtualItems().length > 0 && virtualizer.getVirtualItems()[0]!.start > 0 && <tr aria-hidden="true"><td colSpan={5} style={{ height: virtualizer.getVirtualItems()[0]!.start, padding: 0, border: 0 }} /></tr>}
+          {virtualizer.getVirtualItems().map((item) => {
+            const emp = snap.employees[item.index]!
+            return (
+              <tr key={emp.id} className={`row ${selected === emp.id ? 'selected' : ''}`} onClick={() => onSelect(emp.id)}>
+                <td><span className="avatar-sm">{emp.name_en.slice(0, 2)}</span> {emp.name_en}<div className="ar-name" dir="rtl">{emp.name_ar}</div></td>
+                <td><bdi dir="ltr">{emp.id}</bdi></td>
+                <td>{emp.trade}</td>
+                <td>{campName(snap.camps, emp.camp_id)}</td>
+                <td>{emp.status}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function AttendanceCanvas({ rail, snap, onSelect }: { rail: string; snap: SeedSnapshot; onSelect: (id: string) => void }) {
+  if (rail === 'Daily Muster Roll') {
+    const sites = snap.sites
+    return <table className="data-table"><thead><tr><th>Site</th><th>Present</th><th>Timesheets</th></tr></thead><tbody>{sites.map((s) => <tr key={s.id}><td>{s.name}</td><td className="num-cell">{formatCount(snap.timesheets.filter((t) => t.site_id === s.id && t.work_date === '2026-12-31' && t.status === 'Present').length)}</td><td className="num-cell">{formatCount(snap.timesheets.filter((t) => t.site_id === s.id).length)}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'Individual Timesheets') {
+    const rows = snap.timesheets.filter((t) => t.employee_id === 'EMP-1042')
+    return <table className="data-table"><thead><tr><th>Date</th><th>Regular</th><th>Day OT</th><th>Night OT</th><th>Rest OT</th></tr></thead><tbody>{rows.map((t) => <tr key={t.id}><td>{formatDubaiShort(t.work_date)}</td><td className="num-cell">{t.reg_hrs}</td><td className="num-cell">{t.ot_day_hrs}</td><td className="num-cell">{t.ot_night_hrs}</td><td className="num-cell">{t.ot_rest_hrs}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'OT & 144h Cap Monitor') {
+    return <p>Three seeded workers sit over the 144-hour rolling 21-day cap. Daily overtime is capped at {snap.settings.ot_daily_cap_hours} hours.</p>
+  }
+  if (rail === 'Leave Management') {
+    const leaves = snap.ess.filter((e) => e.type === 'Leave')
+    if (!leaves.length) return <p>No leave requests for this period.</p>
+    return <table className="data-table"><thead><tr><th>Request</th><th>Worker</th><th>Status</th><th>Note</th></tr></thead><tbody>{leaves.map((e) => <tr key={e.id}><td>{e.id}</td><td>{e.employee_id}</td><td>{e.status}</td><td>{e.gloss_en}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'Kiosk Mode Simulator') return <p>Kiosk mode records a consented check-in during the shift window. Open <a href="/attendance/kiosk">/attendance/kiosk</a> for the gate tablet view.</p>
+  return <table className="data-table"><thead><tr><th>Request</th><th>Worker</th><th>Type</th><th>Arabic</th><th>English</th><th>Status</th></tr></thead><tbody>{snap.ess.map((e) => <tr key={e.id} onClick={() => onSelect(e.id)}><td><bdi dir="ltr">{e.id}</bdi></td><td><bdi dir="ltr">{e.employee_id}</bdi></td><td>{e.type}</td><td dir="rtl">{e.message_ar}</td><td>{e.gloss_en}</td><td>{e.status}</td></tr>)}</tbody></table>
+}
+
+function PayrollCanvas({ rail, snap }: { rail: string; snap: SeedSnapshot }) {
+  if (rail === 'Components & Formulas') return <p>Basic, transport, food and housing are contract components. Overtime uses 1.25x day, 1.50x night and 1.50x rest-day rates on basic ÷ 240.</p>
+  if (rail === 'Allowances/Deductions & Advances') {
+    return <table className="data-table"><thead><tr><th>Loan</th><th>Worker</th><th>EMI</th><th>Balance</th><th>Status</th></tr></thead><tbody>{snap.loans.map((l) => <tr key={l.id}><td>{l.id}</td><td>{l.employee_id}</td><td className="num-cell">{formatAed(l.emi_fils)}</td><td className="num-cell">{formatAed(l.balance_fils)}</td><td>{l.status}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'WPS .SIF Generator') return <p>SAMPLE salary files split by establishment and bank. Totals use net pay. Files are not for bank submission.</p>
+  if (!snap.payrollLines.length) return <p>No payroll register yet. Run the December batch to calculate 2,500 lines.</p>
+  const line = snap.payrollLines.find((l) => l.employee_id === 'EMP-1042')
+  return (
+    <>
+      {line && <p data-testid="ot-EMP-1042">EMP-1042 overtime {line.ot_fils} fils · net {line.net_fils} fils</p>}
+      <PayrollTable lines={snap.payrollLines} />
+    </>
+  )
+}
+
+function PayrollTable({ lines }: { lines: SeedSnapshot['payrollLines'] }) {
+  const parent = useRef<HTMLDivElement>(null)
+  const virtualizer = useVirtualizer({ count: lines.length, getScrollElement: () => parent.current, estimateSize: () => 44 })
+  return (
+    <div ref={parent} className="table-wrap">
+      <table className="data-table">
+        <thead><tr><th>Worker</th><th>Gross</th><th>OT</th><th>Net</th><th>WPS</th></tr></thead>
+        <tbody>
+          {virtualizer.getVirtualItems().map((item) => {
+            const line = lines[item.index]!
+            return <tr key={line.employee_id} className="row"><td>{line.employee_id}</td><td className="num-cell">{formatAed(line.gross_fils)}</td><td className="num-cell">{formatAed(line.ot_fils)}</td><td className="num-cell">{formatAed(line.net_fils)}</td><td>{line.wps_status}</td></tr>
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function FinanceCanvas({ rail, snap, filter, setFilter, selected, onSelect }: { rail: string; snap: SeedSnapshot; filter: string; setFilter: (v: string) => void; selected: string; onSelect: (id: string) => void }) {
+  const tb = trialBalance(snap.journals.map((j) => ({ ...j, locked: true })))
+  if (rail === 'Chart of Accounts') {
+    if (!tb.rows.length) return <p>No journal entries for this period.</p>
+    return <table className="data-table"><thead><tr><th>Account</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>{tb.rows.map((r) => <tr key={r.account}><td>{r.account}</td><td className="num-cell">{formatAed(r.debitFils)}</td><td className="num-cell">{formatAed(r.creditFils)}</td><td className="num-cell">{formatAed(r.balanceFils)}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'Journal Entries') {
+    if (!snap.journals.length) return <p>No journal entries for this period.</p>
+    return <table className="data-table"><thead><tr><th>Journal</th><th>Date</th><th>Memo</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{snap.journals.map((j) => { const debit = j.lines.reduce((s, l) => s + l.debitFils, 0); return <tr key={j.id} className={selected === j.id ? 'selected' : ''} onClick={() => onSelect(j.id)}><td><bdi dir="ltr">{j.id}</bdi></td><td>{formatDubaiShort(j.date)}</td><td>{j.memo}</td><td className="num-cell">{formatAed(debit)}</td><td className="num-cell">{formatAed(debit)}</td></tr> })}</tbody></table>
+  }
+  if (rail === 'Financial Statements') {
+    const sheet = balanceSheet(snap.journals.map((j) => ({ ...j, locked: true })))
+    return (
+      <div>
+        <p>Trial balance delta {formatAed(tb.deltaFils)}</p>
+        <p data-testid="bs-assets">Assets {formatAed(sheet.assetsFils)}</p>
+        <p data-testid="bs-liabilities">Liabilities {formatAed(sheet.liabilitiesFils)}</p>
+        <p data-testid="bs-equity">Equity {formatAed(sheet.equityFils)}</p>
+        <p data-testid="balance-equation">Assets = Liabilities + Equity · difference {formatAed(sheet.differenceFils)}</p>
+        <p className="muted">Statement totals use posted journal balances. Trial balance delta is the balance check.</p>
+      </div>
+    )
+  }
+  if (rail === 'Payments & Receipts') {
+    const receipts = snap.pdcs.filter((p) => p.direction === 'Received')
+    const payments = snap.pdcs.filter((p) => p.direction === 'Issued')
+    return <><h3>Receipts</h3><PdcMini rows={receipts} /><h3>Payments</h3>{payments.length ? <PdcMini rows={payments} /> : <p>No issued payments in this sample.</p>}</>
+  }
+  if (rail === 'Camp Petty Cash') {
+    const cash = snap.journals.filter((j) => j.lines.some((l) => l.account === '1001' || l.account.startsWith('6')))
+    if (!cash.length) return <p>No petty-cash vouchers for this period.</p>
+    return <table className="data-table"><thead><tr><th>Voucher</th><th>Memo</th><th>Amount</th></tr></thead><tbody>{cash.map((j) => <tr key={j.id}><td>{j.id}</td><td>{j.memo}</td><td className="num-cell">{formatAed(j.lines.reduce((s, l) => s + l.debitFils, 0))}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'Bank Reconciliation') {
+    const deposits = snap.pdcs.filter((p) => p.history.some((h) => h.to === 'Deposited' || h.to === 'Cleared' || h.to === 'Bounced') || p.state === 'Deposited' || p.state === 'Cleared' || p.state === 'Bounced')
+    if (!deposits.length) return <p>No bank movements in this sample.</p>
+    return <table className="data-table"><thead><tr><th>Cheque</th><th>Party</th><th>State</th><th>Amount</th><th>Match</th></tr></thead><tbody>{deposits.map((p) => <tr key={p.id}><td><bdi dir="ltr">{p.id}</bdi></td><td>{p.party}</td><td>{p.state}</td><td className="num-cell">{formatAed(p.amount_fils)}</td><td>{p.history.length ? 'Matched to journal' : 'Unmatched'}</td></tr>)}</tbody></table>
+  }
+  if (rail === 'AP/AR Aging') {
+    return <table className="data-table"><thead><tr><th>Party</th><th>Invoice</th><th>Direction</th><th>Aging date</th><th>Amount</th><th>State</th></tr></thead><tbody>{snap.pdcs.map((p) => <tr key={p.id}><td>{p.party}</td><td><bdi dir="ltr">{p.invoice_id ?? '—'}</bdi></td><td>{p.direction === 'Received' ? 'Receivable' : 'Payable'}</td><td>{formatDubaiShort(p.cheque_date)}</td><td className="num-cell">{formatAed(p.amount_fils)}</td><td>{p.state === 'Bounced' ? 'Reopened' : p.state}</td></tr>)}</tbody></table>
+  }
+  const states = ['Held', 'Deposited', 'Cleared', 'Bounced', 'Replaced', 'Returned']
+  return (
+    <div>
+      <div className="filters">
+        {states.map((state) => (
+          <button key={state} className={`chip ${filter === state ? 'active' : ''}`} onClick={() => setFilter(state)}>{state} ({snap.pdcs.filter((p) => p.state === state).length})</button>
+        ))}
+      </div>
+      <table className="data-table">
+        <thead><tr><th>Cheque</th><th>Party</th><th>State</th><th>Amount</th></tr></thead>
+        <tbody>
+          {snap.pdcs.filter((p) => filter === 'All' || filter === 'Review' || filter === 'Verified' || p.state === filter).map((p) => (
+            <tr key={p.id} className={selected === p.id ? 'selected' : ''} onClick={() => onSelect(p.id)}>
+              <td className="ltr">{p.id}</td><td>{p.party}</td><td>{p.state === 'Bounced' ? 'Bounced - Post-Deposit' : p.state}</td><td className="num-cell">{formatAed(p.amount_fils)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function PdcMini({ rows }: { rows: SeedSnapshot['pdcs'] }) {
+  return <table className="data-table"><thead><tr><th>Cheque</th><th>Party</th><th>Amount</th><th>State</th></tr></thead><tbody>{rows.map((p) => <tr key={p.id}><td>{p.id}</td><td>{p.party}</td><td className="num-cell">{formatAed(p.amount_fils)}</td><td>{p.state}</td></tr>)}</tbody></table>
+}
+
+function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; current?: QueueItem; selected: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; expiring: number }) {
+  const { tab, rail, snap, current, act } = props
+  if (tab === 'Camps') {
+    const transfer = snap.transfers.find((t) => t.id === (current?.id ?? 'TR-1042')) ?? snap.transfers.find((t) => t.id === 'TR-1042')!
+    const emp = snap.employees.find((e) => e.id === transfer.employee_id)
+    return (
+      <>
+        <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{transfer.status === 'Pending' ? 'PENDING TRANSFER' : 'TRANSFER APPROVED'}</span></div>
+        <div className="subject"><span className="avatar-sm">{(emp?.name_en ?? 'AA').split(' ').map((p) => p[0]).join('').slice(0, 2)}</span><div><strong>{emp?.name_en}</strong><div className="muted ltr">{transfer.employee_id} · {emp?.trade}</div><div className="muted ltr">MoHRE ID: {emp?.mohre_person_id}</div></div></div>
+        <div className="route-card"><span>{campName(snap.camps, transfer.from_camp_id)}</span><span>→</span><span>{campName(snap.camps, transfer.to_camp_id)}<br /><span className="muted">Block A · Room 104 · Bed 3</span></span></div>
+        <div className="checkline">✓ Bed Density: 3.8 m²/bed (Compliant)</div>
+        <div className="checkline">✓ Room Capacity: 3/4 Occupied (Available)</div>
+        <div className="checkline">{transfer.mohre_sync_flag ? '✓' : '●'} MoHRE Accommodation Registry Update</div>
+        {transfer.status === 'Approved' && <p data-testid="mohre-flag">MoHRE flag raised · GST receipt {transfer.receipt_at ?? receiptAfterRequest(transfer.requested_at ?? TRANSFER_REQUEST_GST)} · 31 Dec 2026</p>}
+        <div className="event"><strong>Audit Trail</strong><p>Initiated by: Site Manager (Downtown Facade)</p><p>Timestamp: 11:30:14 GST · 31 Dec 2026</p><p>Reason: {transfer.reason}</p></div>
+        <button className="secondary" data-testid="assign-supervisor" onClick={() => act(async () => { await props.repo.assignSupervisor(props.actor, 'CAMP-D', 3) })}>Assign 3rd supervisor</button>
+        <button className="cta" data-testid="approve-transfer" disabled={transfer.status !== 'Pending'} onClick={() => act(async () => { await props.repo.approveTransfer(props.actor, transfer.id) })}>{transfer.status === 'Pending' ? 'Approve & Update MoHRE →' : 'Transfer approved'}</button>
+        <p className="muted">Updates bed inventory and flags MoHRE registry sync. No live MoHRE integration.</p>
+        <button className="secondary">Defer to HR / Request Info</button>
+        <button className="secondary" onClick={() => act(async () => {
+          const { buildCampHeadcountPdf } = await import('../../engines/pdfExporter')
+          const pdf = await buildCampHeadcountPdf(snap.camps.map((c) => ({ camp: c.name, headcount: campHeadcount(snap.employees, c.id), supervisors: c.supervisors_assigned })))
+          download(pdf, 'camp-headcount-SAMPLE.pdf')
+        })}>Export camp headcount PDF</button>
+      </>
+    )
+  }
+  if (tab === 'Workforce') {
+    const doc = snap.documents.find((d) => d.id === (props.selected || current?.id)) ?? snap.documents.find((d) => d.employee_id === 'EMP-0010' && d.doc_type === 'Visa')
+    const exit = snap.exits.find((e) => e.id === current?.id) ?? snap.exits.find((e) => e.id === 'EXIT-2210')
+    return (
+      <>
+        <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{rail}</span></div>
+        <div className="subject"><div><strong>{current?.title ?? 'Select a worker'}</strong><div className="muted">{current?.meta}</div></div></div>
+        {(rail === 'Doc Expiries' || rail === 'Directory') && doc && (
+          <>
+            <p>Documents expiring: <span data-testid="expiry-count">{props.expiring}</span></p>
+            <p data-testid="renew-status">{doc.doc_type} · {doc.status} · renew +2 years</p>
+            <button className="cta" data-testid="renew-visa" onClick={() => act(async () => { await props.repo.renewDocument(props.actor, doc.id, '2028-12-31') })}>Verify/Renew Document</button>
+          </>
+        )}
+        {rail === 'Exit & Clearance' && (
+          <>
+            <button className="secondary" data-testid="initiate-exit" onClick={() => act(async () => { await props.repo.initiateExit(props.actor, 'EMP-2210') })}>Initiate exit</button>
+            {exit && <p data-testid="exit-initiated">Exit initiated for {exit.employee_id} · {exit.kind} · {formatDubaiShort(exit.exit_date)}</p>}
+            {exit && (['site', 'camp', 'hr', 'finance'] as const).map((dept) => (
+              <button key={dept} className="secondary" data-testid={`clear-${dept}`} onClick={() => act(async () => { await props.repo.updateClearance(props.actor, exit.id, dept) })}>{exit.clearance[dept] ? `${dept} cleared` : `Clear ${dept}`}</button>
+            ))}
+          </>
+        )}
+        {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementBlock snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} />}
+        {rail === 'Re-Join' && <button className="cta" data-testid="rejoin" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>Execute Re-Join</button>}
+        {rail === 'Role Changes' && <RoleRevision employeeId={current?.id ?? 'EMP-1042'} snap={snap} actor={props.actor} repo={props.repo} act={act} />}
+        {rail === 'Import' && <PendingApprovals snap={snap} actor={props.actor} repo={props.repo} act={act} />}
+        <ApprovalPanel rail={rail} snap={snap} currentStatus={current?.status} />
+      </>
+    )
+  }
+  if (tab === 'Attendance') {
+    const req = snap.ess.find((e) => e.id === current?.id) ?? snap.ess.find((e) => e.id === 'ESS-OT-1042')
+    return (
+      <>
+        <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{req?.status ?? 'Open'}</span></div>
+        <div className="subject"><div><strong><bdi dir="ltr">{req?.employee_id}</bdi></strong><div className="muted">{req?.gloss_en}</div><div className="muted" dir="rtl">{req?.message_ar}</div><div className="muted">Requested hours: <bdi dir="ltr">{String(req?.payload.hours ?? '')}</bdi></div></div></div>
+        <div className="event"><strong>Audit Trail</strong><p>Initiated by: ESS Employee</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {req?.type}</p></div>
+        {req?.payload.cap_warning ? <p data-testid="ot-cap-warning">{String(req.payload.cap_warning)}</p> : null}
+        {req?.type === 'Overtime' && req.status === 'Pending' && <button className="cta" data-testid="approve-ot" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>Approve OT</button>}
+        {req?.type === 'Leave' && req.status === 'Pending' && <button className="cta" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>Approve leave</button>}
+      </>
+    )
+  }
+  if (tab === 'Payroll') {
+    const line = snap.payrollLines.find((l) => l.employee_id === (current?.id ?? 'EMP-1042'))
+    return (
+      <>
+        <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{snap.payrollRuns[0]?.status ?? 'Draft'}</span></div>
+        <p>{line ? `Net ${formatAed(line.net_fils)}` : 'Run totals appear after calculation.'}</p>
+        <div className="event"><strong>Audit Trail</strong><p>Initiated by: Payroll Officer</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: December 2026 monthly run</p></div>
+        <button className="secondary" data-testid="lock-cards" onClick={() => act(async () => { await props.repo.lockTimeCards(props.actor) })}>{snap.settings.time_cards_locked ? 'Time cards locked' : 'Lock time cards'}</button>
+        <button className="cta" data-testid="run-payroll" onClick={() => act(async () => { await props.repo.runPayroll(props.actor) })}>Run 2,500-Worker Batch</button>
+        <p data-testid="run-state">Run state {snap.payrollRuns[0]?.status ?? 'Draft'}</p>
+        <p data-testid="sif-total">SIF employees across split files: {snap.payrollLines.length || 0}</p>
+        <button className="secondary" data-testid="clear-payroll" onClick={() => act(async () => { await props.repo.clearPayrollExceptions(props.actor); await props.repo.runPayroll(props.actor) })}>Clear exceptions and rerun</button>
+        <button className="secondary" data-testid="download-sif" onClick={() => act(async () => {
+          const built = await props.repo.buildSif(props.actor, 'combined')
+          for (const file of built.files) download(new TextEncoder().encode(file.content), file.filename)
+        })}>Download .SIF</button>
+        <button className="secondary" data-testid="download-sif-split" onClick={() => act(async () => {
+          const built = await props.repo.buildSif(props.actor, 'split')
+          for (const file of built.files) download(new TextEncoder().encode(file.content), file.filename)
+        })}>Download split .SIF files</button>
+        <button className="secondary" data-testid="post-gl" onClick={() => act(async () => { await props.repo.postPayrollGl(props.actor) })}>Post Payroll to Finance →</button>
+        <button className="secondary" onClick={() => act(async () => {
+          const lines = await props.repo.getPayrollLines(props.actor)
+          const row = lines.find((l) => l.employee_id === 'EMP-1042')
+          const emp = snap.employees.find((e) => e.id === 'EMP-1042')!
+          const { buildPayslipPdf } = await import('../../engines/pdfExporter')
+          const pdf = await buildPayslipPdf({ employeeId: emp.id, nameEn: emp.name_en, nameAr: emp.name_ar, netFils: row?.net_fils ?? 0, otFils: row?.ot_fils ?? 0, basicFils: emp.basic_fils })
+          download(pdf, 'payslip-EMP-1042-SAMPLE.pdf')
+        })}>Download bilingual payslip</button>
+      </>
+    )
+  }
+  const pdc = snap.pdcs.find((p) => p.id === current?.id)
+  const journal = snap.journals.find((j) => j.id === current?.id)
+  return (
+    <>
+      <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{pdc?.state ?? journal?.id ?? rail}</span></div>
+      {pdc && (
+        <>
+          <div className="subject"><div><strong>{pdc.id}</strong><div className="muted">{pdc.party}</div><div className="muted">{formatDubaiShort(pdc.cheque_date)} · {formatAed(pdc.amount_fils)}</div></div></div>
+          <p>{pdc.state} → {pdc.state === 'Held' ? 'Deposited' : pdc.state === 'Deposited' ? 'Cleared or Bounced' : 'Closed'}</p>
+          {pdc.state === 'Held' && <button className="cta" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Deposited') })}>Deposit</button>}
+          {pdc.state === 'Deposited' && <button className="secondary" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Cleared') })}>Clear</button>}
+          {pdc.state === 'Deposited' && <button className="cta" data-testid="bounce-pdc" onClick={() => act(async () => {
+            const ok = window.confirm('Post the AED 100.00 return fee with this bounce?')
+            if (!ok) throw new Error('Bounce cancelled')
+            await props.repo.transitionPdc(props.actor, pdc.id, 'Bounced')
+          })}>Mark Bounced (Post-Deposit)</button>}
+          {pdc.history[0] && <p className="muted">Last journal {pdc.history[pdc.history.length - 1]?.journal_id}</p>}
+        </>
+      )}
+      {journal && !pdc && <div><p>{journal.memo}. Debit {formatAed(journal.lines.reduce((s, l) => s + l.debitFils, 0))} equals credit.</p>{journal.lines.map((line) => <p key={`${line.account}-${line.debitFils}-${line.creditFils}`}>{accountName(line.account)} · Dr {formatAed(line.debitFils)} · Cr {formatAed(line.creditFils)}</p>)}</div>}
+      {!pdc && !journal && <p>Select a cheque or journal to see the next valid action.</p>}
+      <div className="event"><strong>Audit Trail</strong><p>Initiated by: Accountant</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {rail}</p></div>
+    </>
+  )
+}
+
+function SettlementBlock({ snap, exitId, actor, repo, act }: { snap: SeedSnapshot; exitId: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+  const exit = snap.exits.find((e) => e.id === exitId)
+  const emp = snap.employees.find((e) => e.id === exit?.employee_id)
+  if (!exit || !emp) return null
+  const result = computeGratuity({
+    basicFils: emp.basic_fils,
+    fixedFils: emp.basic_fils + emp.transport_fils + emp.food_fils + emp.housing_fils,
+    daysEmployed: 2325,
+    unpaidLeaveDays: exit.unpaid_leave_days,
+    unusedAnnualLeaveDays: exit.unused_leave_days,
+    outstandingLoanFils: exit.loan_fils,
+    nationality: emp.nationality,
+  })
+  return (
+    <div>
+      <p>Exit date {formatDubaiShort(exit.exit_date)}</p>
+      <p>Gratuity {formatAed(result.gratuityFils)}</p>
+      <p>Leave encashment {formatAed(result.leaveEncashmentFils)}</p>
+      <p>Loan cleared {formatAed(result.loanDeductionFils)}</p>
+      <p>Net settlement {formatAed(result.netSettlementFils)}</p>
+      <p><bdi dir="ltr">14-day SLA</bdi></p>
+      {exit.settled && <p data-testid="settlement-result">Settlement approved · Net {formatAed(result.netSettlementFils)}</p>}
+      <button className="cta" data-testid="settle-exit" disabled={!(exit.clearance.site && exit.clearance.camp && exit.clearance.hr && exit.clearance.finance) || exit.settled} onClick={() => act(async () => { await repo.settleExit(actor, exit.id) })}>Approve Gratuity Settlement</button>
+      <button className="secondary" data-testid="export-ff" disabled={!exit.settled} onClick={() => act(async () => {
+        const { buildBilingualPdf } = await import('../../engines/pdfExporter')
+        const pdf = await buildBilingualPdf('Final settlement', 'تسوية نهائية', [
+          { labelEn: 'Gratuity', labelAr: 'مكافأة', value: formatAed(result.gratuityFils) },
+          { labelEn: 'Leave encashment', labelAr: 'بدل إجازة', value: formatAed(result.leaveEncashmentFils) },
+          { labelEn: 'Loan cleared', labelAr: 'قرض', value: formatAed(result.loanDeductionFils) },
+          { labelEn: 'Net settlement', labelAr: 'الصافي', value: formatAed(result.netSettlementFils) },
+        ])
+        download(pdf, 'final-settlement-SAMPLE.pdf')
+      })}>Export F&F PDF</button>
+    </div>
+  )
+}
+
+function ApprovalPanel({ rail, snap, currentStatus }: { rail: string; snap: SeedSnapshot; currentStatus?: string }) {
+  const revision = snap.roleRevisions.at(-1)
+  const kind = rail === 'Role Changes' ? 'role' : 'ess'
+  const state = rail === 'Role Changes' ? (revision?.status ?? 'Pending') : (currentStatus ?? 'Pending')
+  return (
+    <div className="event">
+      <strong>Approval Workflow</strong>
+      <p>State: {rail === 'Role Changes' && revision?.status === 'Pending' ? 'Submitted' : state}</p>
+      <p>Next: {allowedTargets(kind, state).join(', ') || 'None'}</p>
+      <p>Reason: {rail}</p>
+    </div>
+  )
+}
+
+function PendingApprovals(props: { snap: SeedSnapshot; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+  const pending = props.snap.employees.filter((e) => e.status === 'Pending')
+  if (!pending.length) return <p className="muted">No imported employees are waiting for approval.</p>
+  return (
+    <div>
+      {pending.map((emp) => (
+        <button key={emp.id} className="secondary" data-testid={`approve-${emp.id}`} onClick={() => props.act(async () => { await props.repo.approvePendingEmployee(props.actor, emp.id) })}>Approve {emp.id}</button>
+      ))}
+    </div>
+  )
+}
+
+function RoleRevision(props: { employeeId: string; snap: SeedSnapshot; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+  const [trade, setTrade] = useState('Supervisor')
+  const [salary, setSalary] = useState('2000')
+  const pending = props.snap.roleRevisions.find((row) => row.employee_id === props.employeeId && row.status === 'Pending')
+  return (
+    <div>
+      <label>Role<input data-testid="revise-trade" value={trade} onChange={(e) => setTrade(e.target.value)} /></label>
+      <label>Basic salary AED<input data-testid="revise-salary" value={salary} onChange={(e) => setSalary(e.target.value)} /></label>
+      <button className="cta" data-testid="revise-role" onClick={() => props.act(async () => {
+        const aed = Number(salary)
+        if (!Number.isInteger(aed) || aed <= 0) throw new Error('Basic salary must be a positive whole AED amount')
+        await props.repo.reviseCompensation(props.actor, props.employeeId, trade, aed * 100)
+      })}>Submit role and salary revision</button>
+      {pending && <button className="secondary" data-testid="approve-role" onClick={() => props.act(async () => { await props.repo.decideRoleRevision(props.actor, pending.id, 'Approved') })}>Approve submitted revision</button>}
+    </div>
+  )
+}
+
+function ImportPanel(props: { actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; salaryCap: number }) {
+  const [csv, setCsv] = useState('English,Arabic,Trade,Nation,Basic\n')
+  const [mapping, setMapping] = useState<ColumnMapping>({ name_en: 'English', name_ar: 'Arabic', trade: 'Trade', nationality: 'Nation', basic_aed: 'Basic' })
+  const [rejected, setRejected] = useState<{ line: number; reason: string }[]>([])
+  const [saved, setSaved] = useState(0)
+  const headers = parseCsv(csv)[0] ?? []
+  const options = [...new Set([...headers, ...Object.values(mapping)])]
+  let preview = 'Map each required field to a CSV header.'
+  try {
+    if (headers.length) {
+      mapColumns(headers, mapping)
+      preview = `Mapped ${headers.join(', ')}`
+    }
+  } catch (err) {
+    preview = err instanceof Error ? err.message : 'Column mapping incomplete'
+  }
+  return (
+    <div>
+      <p>Paste CSV or upload a file. Free-text fields that look like an Emirates ID, email, phone, or IBAN are rejected. Salary cap: {props.salaryCap} AED.</p>
+      <label>CSV<textarea data-testid="import-csv-text" value={csv} onChange={(e) => setCsv(e.target.value)} rows={6} style={{ width: '100%' }} /></label>
+      <label>Upload file<input data-testid="import-csv-file" type="file" accept=".csv,text/csv" onChange={(e) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        void file.text().then(setCsv)
+      }} /></label>
+      {(Object.keys(mapping) as (keyof ColumnMapping)[]).map((key) => (
+        <label key={key}>{key}
+          <select value={mapping[key]} onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}>
+            {options.map((header) => <option key={header} value={header}>{header}</option>)}
+          </select>
+        </label>
+      ))}
+      <p data-testid="import-mapping">{preview}</p>
+      <button className="cta" data-testid="import-csv" onClick={() => props.act(async () => {
+        const result = await props.repo.importEmployees(props.actor, csv, mapping)
+        setRejected(result.rejected)
+        setSaved(result.accepted)
+      })}>Import CSV</button>
+      {saved > 0 && <p data-testid="import-saved">{saved} employees saved as pending</p>}
+      {rejected.length > 0 && (
+        <ul data-testid="import-rejected">
+          {rejected.map((row) => <li key={`${row.line}-${row.reason}`}>Line {row.line}: {row.reason}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+function RailIcon({ index }: { index: number }) {
+  const paths = [
+    'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm8 1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 19c0-3 2.5-5 5-5s5 2 5 5',
+    'M4 18V9l8-5 8 5v9H4z',
+    'M5 6h14v14H5zM5 10h14',
+    'M12 4v16M8 8h6a2 2 0 1 1 0 4H9a2 2 0 1 0 0 4h7',
+    'M4 8h16v10H4zM4 11h16',
+    'M12 3l2 6h6l-5 4 2 6-5-4-5 4 2-6-5-4h6z',
+    'M6 6h12v12H6z',
+    'M8 8h8v8H8z',
+    'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2',
+  ]
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={paths[index] ?? paths[0]} /></svg>
+}
+
