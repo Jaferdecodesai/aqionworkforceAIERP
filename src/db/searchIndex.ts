@@ -18,7 +18,7 @@ export function buildSearchIndex(snapshot: SeedSnapshot): SearchHit[] {
     })
   }
   for (const c of snapshot.camps) {
-    hits.push({ id: c.id, label: c.name, route: `/camps/allocation/${c.id}`, keys: [c.id, c.name, c.emirate, 'sonapur'].map((k) => k.toLowerCase()) })
+    hits.push({ id: c.id, label: c.name, route: `/camps/allocation/${c.id}`, keys: [c.id, c.name, c.emirate, ...(c.id === 'CAMP-A' ? ['sonapur'] : [])].map((k) => k.toLowerCase()) })
   }
   for (const s of snapshot.sites) {
     hits.push({ id: s.id, label: s.name, route: `/camps/sites/${s.id}`, keys: [s.id, s.name].map((k) => k.toLowerCase()) })

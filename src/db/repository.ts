@@ -26,12 +26,14 @@ export interface IAqionWorkforceRepo {
   addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet>
   clearPayrollExceptions(actor: Actor): Promise<void>
   getPayrollLines(actor: Actor): Promise<PayrollLine[]>
+  lockTimeCards(actor: Actor): Promise<void>
   runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }>
   buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }>
   postPayrollGl(actor: Actor): Promise<JournalEntry>
   transitionPdc(actor: Actor, pdcId: string, to: PdcState): Promise<PdcRecord>
   postJournal(actor: Actor, journal: JournalEntry): Promise<JournalEntry>
   reverseJournal(actor: Actor, journalId: string): Promise<JournalEntry>
+  initiateExit(actor: Actor, employeeId: string): Promise<ExitCase>
   updateClearance(actor: Actor, exitId: string, dept: keyof ExitCase['clearance']): Promise<ExitCase>
   settleExit(actor: Actor, exitId: string): Promise<ExitCase>
   rejoin(actor: Actor, employeeId: string, newJoinDate: string): Promise<Employee>

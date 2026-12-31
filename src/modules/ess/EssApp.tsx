@@ -40,19 +40,24 @@ export function EssApp(props: { snap: SeedSnapshot; repo: WorkforceStore; locale
         <form className="card" onSubmit={async (e) => {
           e.preventDefault()
           const data = new FormData(e.currentTarget)
-          await props.repo.submitEss({ role: 'ESS Employee', userId: 'EMP-1042', employeeId: 'EMP-1042' }, {
-            tenant_id: emp.tenant_id,
-            id: `ESS-${props.snap.ess.length + 1}-20261231`,
-            employee_id: 'EMP-1042',
-            type: 'Overtime',
-            message_ar: String(data.get('ar') ?? ''),
-            gloss_en: String(data.get('en') ?? ''),
-            payload: { hours: Number(data.get('hours') ?? 2), kind: 'day', date: '2026-12-29' },
-            status: 'Pending',
-            approver_id: null,
-          })
-          await props.refresh()
-          setMsg('Request sent for approval')
+          const hours = Number(data.get('hours') ?? 2)
+          try {
+            await props.repo.submitEss({ role: 'ESS Employee', userId: 'EMP-1042', employeeId: 'EMP-1042' }, {
+              tenant_id: emp.tenant_id,
+              id: `ESS-${props.snap.ess.length + 1}-20261231`,
+              employee_id: 'EMP-1042',
+              type: 'Overtime',
+              message_ar: String(data.get('ar') ?? ''),
+              gloss_en: `Request approval for ${hours} hour${hours === 1 ? '' : 's'} of daytime overtime.`,
+              payload: { hours, kind: 'day', date: '2026-12-29' },
+              status: 'Pending',
+              approver_id: null,
+            })
+            await props.refresh()
+            setMsg('Request sent for approval')
+          } catch (err) {
+            setMsg(err instanceof Error ? err.message : 'Request could not be submitted')
+          }
         }}>
           <label>Hours <input name="hours" defaultValue="2" inputMode="numeric" /></label>
           <label>Arabic note <textarea name="ar" dir="auto" defaultValue="أطلب اعتماد ساعتين إضافيتين نهاريتين." /></label>

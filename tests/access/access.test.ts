@@ -61,6 +61,7 @@ describe('store access and ledger guards', () => {
     const pay = { role: 'Payroll Officer' as const, userId: 'pay', employeeId: null }
     await repo.decideEss(site, 'ESS-OT-1042', 'Approved')
     await repo.clearPayrollExceptions(pay)
+    await repo.lockTimeCards(pay)
     const first = await repo.runPayroll(pay)
     const line = first.lines.find((l) => l.employee_id === 'EMP-1042')!
     expect(line.ot_fils).toBe(11_250)
@@ -75,6 +76,7 @@ describe('store access and ledger guards', () => {
     const pay = { role: 'Payroll Officer' as const, userId: 'pay', employeeId: null }
     const books = { role: 'Accountant' as const, userId: 'acc', employeeId: null }
     await repo.clearPayrollExceptions(pay)
+    await repo.lockTimeCards(pay)
     await repo.runPayroll(pay)
     const first = await repo.postPayrollGl(pay)
     const again = await repo.postPayrollGl(pay)

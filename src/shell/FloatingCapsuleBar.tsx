@@ -13,7 +13,12 @@ export function FloatingCapsuleBar(props: {
   onLocale: () => void
   onPersona: () => void
   initials: string
+  locale?: 'en' | 'ar'
 }) {
+  const ar = props.locale === 'ar'
+  const tabLabel: Record<Tab, string> = ar
+    ? { Overview: 'نظرة عامة', Workforce: 'القوى العاملة', Camps: 'السكن', Attendance: 'الحضور', Payroll: 'الرواتب', Finance: 'المالية' }
+    : { Overview: 'Overview', Workforce: 'Workforce', Camps: 'Camps', Attendance: 'Attendance', Payroll: 'Payroll', Finance: 'Finance' }
   const inner = (
     <>
       <div className="pill brand-pill">
@@ -27,7 +32,7 @@ export function FloatingCapsuleBar(props: {
       </div>
       <nav className="pill tabs" aria-label="Primary">
         {TABS.map((tab) => (
-          <button key={tab} className={`tab ${props.tab === tab ? 'active' : ''}`} onClick={() => props.onTab(tab)}>{tab}</button>
+          <button key={tab} className={`tab ${props.tab === tab ? 'active' : ''}`} onClick={() => props.onTab(tab)}>{tabLabel[tab]}</button>
         ))}
       </nav>
       <div className="pill utils">

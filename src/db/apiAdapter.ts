@@ -24,12 +24,14 @@ export class ApiAdapter implements IAqionWorkforceRepo {
   addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet> { void actor; void sheet; return this.unsupported() }
   clearPayrollExceptions(actor: Actor): Promise<void> { void actor; return this.unsupported() }
   getPayrollLines(actor: Actor): Promise<PayrollLine[]> { void actor; return this.unsupported() }
+  lockTimeCards(actor: Actor): Promise<void> { void actor; return this.unsupported() }
   runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }> { void actor; return this.unsupported() }
   buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> { void actor; return this.unsupported() }
   postPayrollGl(actor: Actor): Promise<JournalEntry> { void actor; return this.unsupported() }
   transitionPdc(actor: Actor, pdcId: string, to: PdcState): Promise<PdcRecord> { void actor; void pdcId; void to; return this.unsupported() }
   postJournal(actor: Actor, journal: JournalEntry): Promise<JournalEntry> { void actor; void journal; return this.unsupported() }
   reverseJournal(actor: Actor, journalId: string): Promise<JournalEntry> { void actor; void journalId; return this.unsupported() }
+  initiateExit(actor: Actor, employeeId: string): Promise<ExitCase> { void actor; void employeeId; return this.unsupported() }
   updateClearance(actor: Actor, exitId: string, dept: keyof ExitCase['clearance']): Promise<ExitCase> { void actor; void exitId; void dept; return this.unsupported() }
   settleExit(actor: Actor, exitId: string): Promise<ExitCase> { void actor; void exitId; return this.unsupported() }
   rejoin(actor: Actor, employeeId: string, newJoinDate: string): Promise<Employee> { void actor; void employeeId; void newJoinDate; return this.unsupported() }

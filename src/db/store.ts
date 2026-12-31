@@ -234,8 +234,16 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return clone(sheet)
   }
 
+  async lockTimeCards(actor: Actor): Promise<void> {
+    this.guard(actor, 'payroll.write')
+    this.require().settings.time_cards_locked = true
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.lock_cards', entity: '122026', detail: 'Time cards locked' })
+    await this.commit()
+  }
+
   async runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }> {
     this.guard(actor, 'payroll.write')
+    if (!this.require().settings.time_cards_locked) throw new Error('Lock time cards before running payroll')
     const started = performance.now()
     const snap = this.require()
     const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
@@ -426,6 +434,29 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'journal.reverse', entity: reversal.id, detail: journalId })
     await this.commit()
     return clone(reversal)
+  }
+
+  async initiateExit(actor: Actor, employeeId: string): Promise<ExitCase> {
+    this.guard(actor, 'workforce.write')
+    const existing = this.require().exits.find((e) => e.employee_id === employeeId)
+    if (existing) return clone(existing)
+    const exit: ExitCase = {
+      tenant_id: TENANT_ID,
+      id: `EXIT-${employeeId}`,
+      employee_id: employeeId,
+      kind: 'Resignation',
+      exit_date: DEMO_TODAY,
+      notice: true,
+      clearance: { site: false, camp: false, hr: false, finance: false },
+      unpaid_leave_days: 0,
+      unused_leave_days: 0,
+      loan_fils: 0,
+      settled: false,
+    }
+    this.require().exits.push(exit)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'exit.initiate', entity: exit.id, detail: employeeId })
+    await this.commit()
+    return clone(exit)
   }
 
   async updateClearance(actor: Actor, exitId: string, dept: keyof ExitCase['clearance']): Promise<ExitCase> {

@@ -71,12 +71,12 @@ export function OverviewPage(props: {
                 <strong>Camp Transfer · {item?.employee_id}</strong>
                 <span>›</span>
               </div>
-              <div>Al Quoz Camp B → Al Muhaisnah Camp A</div>
+              <div>Al Muhaisnah Camp A → Al Quoz Camp B</div>
               <div>{emp?.name_en} · {emp?.trade}</div>
               <div className="muted">Room 14B → Bed 3A · Site: Downtown</div>
               <div className="pager">
                 <button aria-label="Previous approval" onClick={() => props.setDeck(Math.max(0, props.deck - 1))}>‹</button>
-                <span>{Math.min(props.deck + 1, Math.max(props.pendingCount, 1))} of {props.pendingCount}</span>
+                <bdi dir="ltr">{Math.min(props.deck + 1, Math.max(props.pendingCount, 1))} of {props.pendingCount}</bdi>
                 <button aria-label="Next approval" onClick={() => props.setDeck(props.deck + 1)}>›</button>
               </div>
             </div>

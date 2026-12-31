@@ -12,8 +12,8 @@ test('overview and camps render with sandbox pill', async ({ page }) => {
   await page.screenshot({ path: `${artifacts}/overview-light.png`, fullPage: true })
 
   await page.getByRole('button', { name: 'Camps', exact: true }).click()
-  await expect(page.getByText('ممكن تحويلي إلى سكن المحيصنة أ لقرب موقع العمل؟')).toBeVisible()
-  await expect(page.getByText('Could you transfer me to Al Muhaisnah Camp A closer to work site?')).toBeVisible()
+  await expect(page.getByText('ممكن تحويلي إلى سكن القوز ب لقرب موقع العمل؟')).toBeVisible()
+  await expect(page.getByText('Could you transfer me to Al Quoz Camp B closer to work site?')).toBeVisible()
   await page.screenshot({ path: `${artifacts}/camps-dark.png`, fullPage: true })
 })
 

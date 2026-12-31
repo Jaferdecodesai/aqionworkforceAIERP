@@ -43,7 +43,10 @@ export function App() {
   const [route, setRoute] = useState(parseRoute)
   const [themeManual, setThemeManual] = useState<'light' | 'obsidian' | null>(null)
   const [locale, setLocale] = useState<'en' | 'ar'>('en')
-  const [persona, setPersona] = useState(PERSONAS[0]!)
+  const [persona, setPersona] = useState(() => {
+    const saved = localStorage.getItem('aqion-persona')
+    return PERSONAS.find((p) => p.label === saved) ?? PERSONAS[0]!
+  })
   const [personaOpen, setPersonaOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -125,7 +128,7 @@ export function App() {
   if (!snap) return <main className="app" aria-busy="true"><p>Loading sample data…</p></main>
 
   if (route.tab === 'ESS' || persona.role === 'ESS Employee') {
-    return <EssApp snap={snap} repo={repo} locale={locale} setLocale={setLocale} onExit={() => setPersona(PERSONAS[0]!)} refresh={refresh} />
+    return <EssApp snap={snap} repo={repo} locale={locale} setLocale={setLocale} onExit={() => { localStorage.setItem('aqion-persona', PERSONAS[0]!.label); setPersona(PERSONAS[0]!); go('/') }} refresh={refresh} />
   }
   if (route.tab === 'Kiosk') return <Kiosk />
 
@@ -147,6 +150,7 @@ export function App() {
         onLocale={() => setLocale(locale === 'en' ? 'ar' : 'en')}
         onPersona={() => setPersonaOpen(true)}
         initials={persona.label.slice(0, 2).toUpperCase()}
+        locale={locale}
       />
 
       {route.tab === 'Overview' && (
@@ -207,7 +211,7 @@ export function App() {
             <p className="banner">Demo only. Profile 1 access control runs in the browser and is not a production security boundary.</p>
             <div className="persona">
               {PERSONAS.map((p) => (
-                <button key={p.label} onClick={() => { setPersona(p); setPersonaOpen(false); if (p.role === 'ESS Employee') go('/ess') }}>{p.label}</button>
+                <button key={p.label} onClick={() => { localStorage.setItem('aqion-persona', p.label); setPersona(p); setPersonaOpen(false); if (p.role === 'ESS Employee') go('/ess') }}>{p.label}</button>
               ))}
               {snap.settings.sandbox && can(persona.role, 'demo.reset') && (
                 <button onClick={async () => { await repo.resetDemo(actor); await refresh(); setPersonaOpen(false) }}>Reset demo data</button>

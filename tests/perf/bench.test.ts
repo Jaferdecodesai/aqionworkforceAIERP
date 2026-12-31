@@ -19,6 +19,7 @@ describe('benchmarks', () => {
     await repo.bootstrap()
     await repo.clearPayrollExceptions({ role: 'Payroll Officer', userId: 'pay', employeeId: null })
     const actor = { role: 'Payroll Officer' as const, userId: 'pay', employeeId: null }
+    await repo.lockTimeCards(actor)
     const started = performance.now()
     await repo.runPayroll(actor)
     const sif = await repo.buildSif(actor)

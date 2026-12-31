@@ -137,7 +137,8 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     basic_fils: 180_000,
     transport_fils: 30_000,
     food_fils: 30_000,
-    camp_id: 'CAMP-B',
+    camp_id: 'CAMP-A',
+    room_id: rooms.find((r) => r.camp_id === 'CAMP-A')!.id,
     site_id: 'SITE-02',
     mohre_person_id: '00915012345663',
     bank_code: 'ENBD',
@@ -192,10 +193,15 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
       doc.status = 'Review'
     }
   }
-  // Script 5 target: one visa in the 0-30 day bucket that can be renewed.
+  // Script 5 renews EMP-0010's visa. Keep the 0-30 day bucket at the PRD count of 38.
   const script5 = documents.find((d) => d.employee_id === 'EMP-0010' && d.doc_type === 'Visa')!
   script5.expiry_date = addDays(DEMO_TODAY, 12)
   script5.status = 'Review'
+  const extraReview = documents.find((d) => d.status === 'Review' && d.employee_id !== 'EMP-0010' && d.doc_type === 'Visa')
+  if (extraReview && documents.filter((d) => d.status === 'Review' && d.expiry_date && d.expiry_date <= addDays(DEMO_TODAY, 30)).length > 38) {
+    extraReview.status = 'Verified'
+    extraReview.expiry_date = addMonths(DEMO_TODAY, 14)
+  }
 
   // 22 missing documents.
   for (let i = 0; i < 22; i++) {
@@ -244,14 +250,14 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     },
   ]
 
-  const destRoom = rooms.find((r) => r.camp_id === 'CAMP-A' && r.occupied_beds < r.max_beds)!
+  const destRoom = rooms.find((r) => r.camp_id === 'CAMP-B' && r.occupied_beds < r.max_beds)!
   const transfers: Transfer[] = [
     {
       tenant_id: TENANT_ID,
       id: 'TR-1042',
       employee_id: 'EMP-1042',
-      from_camp_id: 'CAMP-B',
-      to_camp_id: 'CAMP-A',
+      from_camp_id: 'CAMP-A',
+      to_camp_id: 'CAMP-B',
       to_room_id: destRoom.id,
       to_bed: 'Bed 3',
       from_site_id: 'SITE-02',
@@ -260,8 +266,8 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
       status: 'Pending',
       mohre_sync_flag: false,
       reason: 'Site trade reassignment',
-      message_ar: 'ممكن تحويلي إلى سكن المحيصنة أ لقرب موقع العمل؟',
-      gloss_en: 'Could you transfer me to Al Muhaisnah Camp A closer to work site?',
+      message_ar: 'ممكن تحويلي إلى سكن القوز ب لقرب موقع العمل؟',
+      gloss_en: 'Could you transfer me to Al Quoz Camp B closer to work site?',
     },
   ]
   for (let i = 0; i < 3; i++) {
@@ -531,6 +537,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     wps_denominator: 'gross_earned',
     wps_behaviour: 'block',
     sandbox: true,
+    time_cards_locked: false,
   }
 
   return {

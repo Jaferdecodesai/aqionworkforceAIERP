@@ -1,6 +1,6 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { formatDubaiShort } from '../../config/demoClock'
+import { DEMO_TODAY, daysBetween, formatDubaiShort } from '../../config/demoClock'
 import { wpsFormula } from '../../config/wpsGateConfig'
 import { campHeadcount, supervisorAlert } from '../../db/metrics'
 import type { Actor } from '../../db/repository'
@@ -49,6 +49,7 @@ export function OpsWorkspace(props: {
   const queue = useMemo(() => buildQueue(props.tab, props.rail, props.snap), [props.tab, props.rail, props.snap])
   const current = queue.find((q) => q.id === props.selected) ?? queue[0]
   const run = props.snap.payrollRuns[0]
+  const [pane, setPane] = useState<'queue' | 'canvas' | 'inspector'>('queue')
 
   async function act(fn: () => Promise<void>) {
     try {
@@ -63,7 +64,13 @@ export function OpsWorkspace(props: {
   return (
     <main className="page">
       {props.tab !== 'Camps' && <KpiBand {...props} runNet={run?.total_net_fils} runGross={run?.total_gross_fils} />}
-      <div className={`modeb ${props.tab !== 'Camps' ? 'with-kpis' : ''} ${props.expanded ? 'expanded' : ''}`}>
+      {props.notice && <p role="status">{props.notice}</p>}
+      <div className="mobile-panes">
+        <button type="button" onClick={() => setPane('queue')}>Queue</button>
+        <button type="button" onClick={() => setPane('canvas')}>Evidence</button>
+        <button type="button" onClick={() => setPane('inspector')}>Decision</button>
+      </div>
+      <div className={`modeb pane-${pane} ${props.tab !== 'Camps' ? 'with-kpis' : ''} ${props.expanded ? 'expanded' : ''}`}>
         <aside className="rail" aria-label={`${props.tab} subviews`}>
           {rails.map((name, i) => (
             <button key={name} className={props.rail === name ? 'active' : ''} aria-label={name} title={name} onClick={() => { props.setRail(name); props.setSelected(''); props.setFilter('All') }}>
@@ -81,7 +88,7 @@ export function OpsWorkspace(props: {
                 return <button key={chip} className={`chip ${props.filter === chip ? 'active' : ''}`} onClick={() => props.setFilter(chip)}>{chip} ({n})</button>
               })}
             </div>
-            <QueueList items={queue.filter((q) => props.filter === 'All' || q.status === props.filter)} selected={current?.id} onSelect={props.setSelected} />
+            <QueueList items={queue.filter((q) => props.filter === 'All' || q.status === props.filter)} selected={current?.id} onSelect={(id) => { props.setSelected(id); setPane('inspector') }} />
           </section>
         )}
         <section className="canvas">
@@ -94,10 +101,9 @@ export function OpsWorkspace(props: {
           </div>
           <div className="compliance">{complianceText(props.tab, props.snap)}</div>
           <CanvasBody tab={props.tab} rail={props.rail} snap={props.snap} selected={current?.id ?? ''} filter={props.filter} setFilter={props.setFilter} onSelect={props.setSelected} />
-          {props.notice && <p role="status">{props.notice}</p>}
         </section>
         <aside className="inspector">
-          <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} actor={props.actor} repo={props.repo} act={act} expiring={props.expiring} />
+          <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} selected={props.selected} actor={props.actor} repo={props.repo} act={act} expiring={props.expiring} />
         </aside>
       </div>
     </main>
@@ -124,7 +130,7 @@ function KpiBand(props: { tab: string; snap: SeedSnapshot; expiring: number; mis
         <Kpi icon="pay" label="Net payroll" value={props.runNet == null ? '—' : formatAed(props.runNet)} sub={props.runNet == null ? 'Not calculated' : 'December 2026'} />
         <Kpi icon="pay" label="Gross payroll" value={props.runGross == null ? '—' : formatAed(props.runGross)} sub={props.runGross == null ? 'Not calculated' : 'December 2026'} />
         <Kpi icon="wps" label="WPS Ready" value={formatCount(props.snap.employees.filter((e) => e.status !== 'Exited' && e.iban.startsWith('AE')).length)} sub="Format-valid demo IDs" />
-        <Kpi icon="alert" label="Blocked lines" value={formatCount(props.snap.payrollExceptions.length)} sub={props.snap.payrollExceptions.length ? 'Exceptions waiting for clearance' : 'No open exceptions'} />
+        <Kpi icon="alert" label="Blocked lines" value={formatCount(props.snap.payrollLines.length ? props.snap.payrollLines.filter((l) => l.wps_status === 'Blocked').length : props.snap.payrollExceptions.length)} sub={props.snap.payrollLines.some((l) => l.wps_status === 'Blocked') || (!props.snap.payrollLines.length && props.snap.payrollExceptions.length) ? 'Exceptions waiting for clearance' : 'No open exceptions'} />
       </>}
       {props.tab === 'Finance' && <>
         <Kpi icon="pdc" label="PDC Vault" value={formatAedCompact(props.vault.amountFils)} sub={`${props.vault.count} cheques held`} />
@@ -267,8 +273,8 @@ function Timeline({ snap, transfer, headsD, campD, alertD }: { snap: SeedSnapsho
     <>
       <div className="timeline"><span className="muted">09:12<br />GST</span><span className="dot" /><article className="event"><strong>Location Ping (Verified)</strong><p>Downtown Site Access · Coordinates: 24.3412° N, 54.4981° E · In geofence (14m) · Shift check-in verified</p></article></div>
       <div className="timeline"><span className="muted">10:14<br />GST</span><span className="dot" /><article className="event"><strong>Bed Capacity Audit (Verified)</strong><p>Block C · Room 104 · Area: 3.8 m²/bed · 4/4 Beds occupied · density compliant</p></article></div>
-      <div className="timeline"><span className="muted">11:30<br />GST</span><span className="dot amber" /><article className="event"><strong>Transfer Request (Needs Review)</strong><div className="arabic-bubble"><div className="arabic" dir="rtl">{transfer?.message_ar}</div><div className="gloss" dir="ltr">EN: {transfer?.gloss_en}</div></div><p className="muted">Requested by Amal Al-Mansoori (EMP-1042) · PDPL Notice signed · Arabic copy pending native review.</p></article></div>
-      <div className="timeline"><span className="muted">12:05<br />GST</span><span className="dot amber" /><article className="event alert"><strong>Compliance Alert</strong><p>Supervisor Ratio: {headsD} Residents : {campD.supervisors_assigned} Supervisors ({campD.supervisors_assigned ? Math.round(headsD / campD.supervisors_assigned) : 0}:1) exceeds statutory 200:1. Recommendation: Assign 3rd Supervisor.</p><StatusPill status={alertD ? 'Review' : 'Verified'} /></article></div>
+      <div className="timeline"><span className="muted">11:30<br />GST</span><span className={`dot ${transfer?.status === 'Approved' ? '' : 'amber'}`} /><article className="event"><strong>{transfer?.status === 'Approved' ? 'Transfer Request (Approved)' : 'Transfer Request (Needs Review)'}</strong><div className="arabic-bubble"><div className="arabic" dir="rtl">{transfer?.message_ar}</div><div className="gloss" dir="ltr">EN: {transfer?.gloss_en}</div></div><p className="muted">Requested by Amal Al-Mansoori (<bdi dir="ltr">EMP-1042</bdi>) · PDPL Notice signed · Arabic copy pending native review.</p>{transfer?.status === 'Approved' && <p data-testid="gst-receipt">GST receipt 10:31 GST · 31 Dec 2026 · MoHRE flag raised</p>}</article></div>
+      <div className="timeline"><span className="muted">12:05<br />GST</span><span className={`dot ${alertD ? 'amber' : ''}`} /><article className="event alert"><strong>Compliance Alert</strong><p>{alertD ? `Supervisor Ratio: ${headsD} Residents : ${campD.supervisors_assigned} Supervisors (${campD.supervisors_assigned ? Math.round(headsD / campD.supervisors_assigned) : 0}:1) exceeds statutory 200:1. Recommendation: Assign 3rd Supervisor.` : `Supervisor Ratio: ${headsD} Residents : ${campD.supervisors_assigned} Supervisors (${campD.supervisors_assigned ? Math.round(headsD / campD.supervisors_assigned) : 0}:1) is within the 200:1 review line.`}</p><StatusPill status={alertD ? 'Review' : 'Verified'} /></article></div>
     </>
   )
 }
@@ -287,8 +293,7 @@ function WorkforceCanvas({ rail, snap, selected, onSelect }: { rail: string; sna
     )
   }
   if (rail === 'Doc Expiries') {
-    const docs = snap.documents.filter((d) => d.status === 'Review')
-    return <DocTable docs={docs} snap={snap} empty="No documents expire in the next 30 days." />
+    return <ExpiryBoard snap={snap} selected={selected} onSelect={onSelect} />
   }
   if (rail === 'Missing Docs') {
     const docs = snap.documents.filter((d) => d.status === 'Missing')
@@ -312,6 +317,37 @@ function EmployeeHeader({ emp, snap }: { emp: SeedSnapshot['employees'][number];
         <div className="muted">{campName(snap.camps, emp.camp_id)} · {emp.trade} · joined {formatDubaiShort(emp.join_date)}</div>
         <div className="doc-matrix">{docs.map((d) => <span key={d.id} className="chip">{d.doc_type}: {d.status}</span>)}</div>
       </div>
+    </div>
+  )
+}
+
+function ExpiryBoard({ snap, selected, onSelect }: { snap: SeedSnapshot; selected: string; onSelect: (id: string) => void }) {
+  const [bucket, setBucket] = useState<'0-30' | '31-60' | '61-90'>('0-30')
+  const docs = snap.documents.filter((d) => {
+    if (!d.expiry_date || d.status === 'Missing') return false
+    const delta = daysBetween(DEMO_TODAY, d.expiry_date)
+    if (bucket === '0-30') return d.status === 'Review' && delta >= 0 && delta <= 30
+    if (bucket === '31-60') return delta >= 31 && delta <= 60
+    return delta >= 61 && delta <= 90
+  })
+  return (
+    <div>
+      <div className="filters">
+        {(['0-30', '31-60', '61-90'] as const).map((item) => (
+          <button key={item} className={`chip ${bucket === item ? 'active' : ''}`} onClick={() => setBucket(item)}>{item} Days</button>
+        ))}
+      </div>
+      {!docs.length && <p>No documents in this expiry window.</p>}
+      <table className="data-table">
+        <thead><tr><th>Worker</th><th>Document</th><th>Expiry</th><th>Status</th></tr></thead>
+        <tbody>
+          {docs.map((d) => (
+            <tr key={d.id} className={selected === d.id ? 'selected' : ''} onClick={() => onSelect(d.id)}>
+              <td><bdi dir="ltr">{d.employee_id}</bdi></td><td>{d.doc_type}</td><td>{d.expiry_date ? formatDubaiShort(d.expiry_date) : '—'}</td><td data-testid={`doc-status-${d.id}`}>{d.status}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -410,9 +446,24 @@ function FinanceCanvas({ rail, snap, filter, setFilter, selected, onSelect }: { 
     if (!tb.rows.length) return <p>No journal entries for this period.</p>
     return <table className="data-table"><thead><tr><th>Account</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody>{tb.rows.map((r) => <tr key={r.account}><td>{r.account}</td><td className="num-cell">{formatAed(r.debitFils)}</td><td className="num-cell">{formatAed(r.creditFils)}</td><td className="num-cell">{formatAed(r.balanceFils)}</td></tr>)}</tbody></table>
   }
-  if (rail === 'Journal Entries' || rail === 'Financial Statements') {
+  if (rail === 'Journal Entries') {
     if (!snap.journals.length) return <p>No journal entries for this period.</p>
-    return <table className="data-table"><thead><tr><th>Journal</th><th>Date</th><th>Memo</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{snap.journals.map((j) => { const debit = j.lines.reduce((s, l) => s + l.debitFils, 0); return <tr key={j.id} className={selected === j.id ? 'selected' : ''} onClick={() => onSelect(j.id)}><td>{j.id}</td><td>{formatDubaiShort(j.date)}</td><td>{j.memo}</td><td className="num-cell">{formatAed(debit)}</td><td className="num-cell">{formatAed(debit)}</td></tr> })}</tbody></table>
+    return <table className="data-table"><thead><tr><th>Journal</th><th>Date</th><th>Memo</th><th>Debit</th><th>Credit</th></tr></thead><tbody>{snap.journals.map((j) => { const debit = j.lines.reduce((s, l) => s + l.debitFils, 0); return <tr key={j.id} className={selected === j.id ? 'selected' : ''} onClick={() => onSelect(j.id)}><td><bdi dir="ltr">{j.id}</bdi></td><td>{formatDubaiShort(j.date)}</td><td>{j.memo}</td><td className="num-cell">{formatAed(debit)}</td><td className="num-cell">{formatAed(debit)}</td></tr> })}</tbody></table>
+  }
+  if (rail === 'Financial Statements') {
+    const assets = tb.rows.filter((r) => r.account.startsWith('1')).reduce((s, r) => s + r.debitFils - r.creditFils, 0)
+    const liabilities = tb.rows.filter((r) => r.account.startsWith('2')).reduce((s, r) => s + r.creditFils - r.debitFils, 0)
+    const equity = tb.rows.filter((r) => r.account.startsWith('3')).reduce((s, r) => s + r.creditFils - r.debitFils, 0)
+    return (
+      <div>
+        <p>Trial balance delta {formatAed(tb.deltaFils)}</p>
+        <p>Assets {formatAed(assets)}</p>
+        <p>Liabilities {formatAed(liabilities)}</p>
+        <p>Equity {formatAed(equity)}</p>
+        <p data-testid="balance-equation">Assets = Liabilities + Equity · difference {formatAed(tb.deltaFils)}</p>
+        <p className="muted">Statement totals use posted journal balances. Trial balance delta is the balance check.</p>
+      </div>
+    )
   }
   if (rail === 'Payments & Receipts') {
     const receipts = snap.pdcs.filter((p) => p.direction === 'Received')
@@ -429,7 +480,7 @@ function FinanceCanvas({ rail, snap, filter, setFilter, selected, onSelect }: { 
     return <table className="data-table"><thead><tr><th>Cheque</th><th>Party</th><th>State</th><th>Amount</th><th>Match</th></tr></thead><tbody>{deposits.map((p) => <tr key={p.id}><td>{p.id}</td><td>{p.party}</td><td>{p.state}</td><td className="num-cell">{formatAed(p.amount_fils)}</td><td>{p.history.length ? 'Matched to journal' : 'Unmatched'}</td></tr>)}</tbody></table>
   }
   if (rail === 'AP/AR Aging') {
-    return <table className="data-table"><thead><tr><th>Party</th><th>Direction</th><th>Cheque date</th><th>Amount</th><th>State</th></tr></thead><tbody>{snap.pdcs.map((p) => <tr key={p.id}><td>{p.party}</td><td>{p.direction === 'Received' ? 'Receivable' : 'Payable'}</td><td>{formatDubaiShort(p.cheque_date)}</td><td className="num-cell">{formatAed(p.amount_fils)}</td><td>{p.state}</td></tr>)}</tbody></table>
+    return <table className="data-table"><thead><tr><th>Party</th><th>Invoice</th><th>Direction</th><th>Aging date</th><th>Amount</th><th>State</th></tr></thead><tbody>{snap.pdcs.map((p) => <tr key={p.id}><td>{p.party}</td><td><bdi dir="ltr">{p.invoice_id ?? '—'}</bdi></td><td>{p.direction === 'Received' ? 'Receivable' : 'Payable'}</td><td>{formatDubaiShort(p.cheque_date)}</td><td className="num-cell">{formatAed(p.amount_fils)}</td><td>{p.state === 'Bounced' ? 'Reopened' : p.state}</td></tr>)}</tbody></table>
   }
   const states = ['Held', 'Deposited', 'Cleared', 'Bounced', 'Replaced', 'Returned']
   return (
@@ -457,7 +508,7 @@ function PdcMini({ rows }: { rows: SeedSnapshot['pdcs'] }) {
   return <table className="data-table"><thead><tr><th>Cheque</th><th>Party</th><th>Amount</th><th>State</th></tr></thead><tbody>{rows.map((p) => <tr key={p.id}><td>{p.id}</td><td>{p.party}</td><td className="num-cell">{formatAed(p.amount_fils)}</td><td>{p.state}</td></tr>)}</tbody></table>
 }
 
-function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; current?: QueueItem; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; expiring: number }) {
+function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; current?: QueueItem; selected: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; expiring: number }) {
   const { tab, rail, snap, current, act } = props
   if (tab === 'Camps') {
     const transfer = snap.transfers.find((t) => t.id === (current?.id ?? 'TR-1042')) ?? snap.transfers.find((t) => t.id === 'TR-1042')!
@@ -469,10 +520,11 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         <div className="route-card"><span>{campName(snap.camps, transfer.from_camp_id)}</span><span>→</span><span>{campName(snap.camps, transfer.to_camp_id)}<br /><span className="muted">Block A · Room 104 · Bed 3</span></span></div>
         <div className="checkline">✓ Bed Density: 3.8 m²/bed (Compliant)</div>
         <div className="checkline">✓ Room Capacity: 3/4 Occupied (Available)</div>
-        <div className="checkline">● MoHRE Accommodation Registry Update</div>
+        <div className="checkline">{transfer.mohre_sync_flag ? '✓' : '●'} MoHRE Accommodation Registry Update</div>
+        {transfer.status === 'Approved' && <p data-testid="mohre-flag">MoHRE flag raised · GST receipt 10:31 GST · 31 Dec 2026</p>}
         <div className="event"><strong>Audit Trail</strong><p>Initiated by: Site Manager (Downtown Facade)</p><p>Timestamp: 11:30:14 GST · 31 Dec 2026</p><p>Reason: {transfer.reason}</p></div>
         <button className="secondary" data-testid="assign-supervisor" onClick={() => act(async () => { await props.repo.assignSupervisor(props.actor, 'CAMP-D', 3) })}>Assign 3rd supervisor</button>
-        <button className="cta" data-testid="approve-transfer" disabled={transfer.status !== 'Pending'} onClick={() => act(async () => { await props.repo.approveTransfer(props.actor, transfer.id) })}>Approve & flag for MoHRE →</button>
+        <button className="cta" data-testid="approve-transfer" disabled={transfer.status !== 'Pending'} onClick={() => act(async () => { await props.repo.approveTransfer(props.actor, transfer.id) })}>{transfer.status === 'Pending' ? 'Approve & flag for MoHRE →' : 'Transfer approved'}</button>
         <p className="muted">Updates bed inventory and flags MoHRE registry sync. No live MoHRE integration.</p>
         <button className="secondary">Defer to HR / Request Info</button>
         <button className="secondary" onClick={() => act(async () => {
@@ -484,7 +536,7 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
     )
   }
   if (tab === 'Workforce') {
-    const doc = snap.documents.find((d) => d.id === current?.id) ?? snap.documents.find((d) => d.employee_id === 'EMP-0010' && d.doc_type === 'Visa')
+    const doc = snap.documents.find((d) => d.id === (props.selected || current?.id)) ?? snap.documents.find((d) => d.employee_id === 'EMP-0010' && d.doc_type === 'Visa')
     const exit = snap.exits.find((e) => e.id === current?.id) ?? snap.exits.find((e) => e.id === 'EXIT-2210')
     return (
       <>
@@ -493,11 +545,20 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         {(rail === 'Doc Expiries' || rail === 'Directory') && doc && (
           <>
             <p>Documents expiring: <span data-testid="expiry-count">{props.expiring}</span></p>
+            <p data-testid="renew-status">{doc.doc_type} · {doc.status} · renew +2 years</p>
             <button className="cta" data-testid="renew-visa" onClick={() => act(async () => { await props.repo.renewDocument(props.actor, doc.id, '2028-12-31') })}>Verify/Renew Document</button>
           </>
         )}
+        {rail === 'Exit & Clearance' && (
+          <>
+            <button className="secondary" data-testid="initiate-exit" onClick={() => act(async () => { await props.repo.initiateExit(props.actor, 'EMP-2210') })}>Initiate exit</button>
+            {exit && (['site', 'camp', 'hr', 'finance'] as const).map((dept) => (
+              <button key={dept} className="secondary" data-testid={`clear-${dept}`} onClick={() => act(async () => { await props.repo.updateClearance(props.actor, exit.id, dept) })}>{exit.clearance[dept] ? `${dept} cleared` : `Clear ${dept}`}</button>
+            ))}
+          </>
+        )}
         {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementBlock snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} />}
-        {rail === 'Re-Join' && <button className="cta" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>Execute Re-Join</button>}
+        {rail === 'Re-Join' && <button className="cta" data-testid="rejoin" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>Execute Re-Join</button>}
         <div className="event"><strong>Audit Trail</strong><p>Initiated by: HR Manager</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {rail}</p></div>
       </>
     )
@@ -507,7 +568,7 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
     return (
       <>
         <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{req?.status ?? 'Open'}</span></div>
-        <div className="subject"><div><strong>{req?.employee_id}</strong><div className="muted">{req?.gloss_en}</div><div className="muted" dir="rtl">{req?.message_ar}</div></div></div>
+        <div className="subject"><div><strong><bdi dir="ltr">{req?.employee_id}</bdi></strong><div className="muted">{req?.gloss_en}</div><div className="muted" dir="rtl">{req?.message_ar}</div><div className="muted">Requested hours: <bdi dir="ltr">{String(req?.payload.hours ?? '')}</bdi></div></div></div>
         <div className="event"><strong>Audit Trail</strong><p>Initiated by: ESS Employee</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {req?.type}</p></div>
         {req?.type === 'Overtime' && req.status === 'Pending' && <button className="cta" data-testid="approve-ot" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>Approve OT</button>}
         {req?.type === 'Leave' && req.status === 'Pending' && <button className="cta" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>Approve leave</button>}
@@ -521,7 +582,10 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{snap.payrollRuns[0]?.status ?? 'Draft'}</span></div>
         <p>{line ? `Net ${formatAed(line.net_fils)}` : 'Run totals appear after calculation.'}</p>
         <div className="event"><strong>Audit Trail</strong><p>Initiated by: Payroll Officer</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: December 2026 monthly run</p></div>
+        <button className="secondary" data-testid="lock-cards" onClick={() => act(async () => { await props.repo.lockTimeCards(props.actor) })}>{snap.settings.time_cards_locked ? 'Time cards locked' : 'Lock time cards'}</button>
         <button className="cta" data-testid="run-payroll" onClick={() => act(async () => { await props.repo.runPayroll(props.actor) })}>Run 2,500-Worker Batch</button>
+        <p data-testid="run-state">Run state {snap.payrollRuns[0]?.status ?? 'Draft'}</p>
+        <p data-testid="sif-total">SIF employees across split files: {snap.payrollLines.length || 0}</p>
         <button className="secondary" data-testid="clear-payroll" onClick={() => act(async () => { await props.repo.clearPayrollExceptions(props.actor); await props.repo.runPayroll(props.actor) })}>Clear exceptions and rerun</button>
         <button className="secondary" data-testid="download-sif" onClick={() => act(async () => {
           const built = await props.repo.buildSif(props.actor)
@@ -550,7 +614,11 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
           <p>{pdc.state} → {pdc.state === 'Held' ? 'Deposited' : pdc.state === 'Deposited' ? 'Cleared or Bounced' : 'Closed'}</p>
           {pdc.state === 'Held' && <button className="cta" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Deposited') })}>Deposit</button>}
           {pdc.state === 'Deposited' && <button className="secondary" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Cleared') })}>Clear</button>}
-          {pdc.state === 'Deposited' && <button className="cta" data-testid="bounce-pdc" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Bounced') })}>Mark Bounced (Post-Deposit)</button>}
+          {pdc.state === 'Deposited' && <button className="cta" data-testid="bounce-pdc" onClick={() => act(async () => {
+            const ok = window.confirm('Post the AED 100.00 return fee with this bounce?')
+            if (!ok) throw new Error('Bounce cancelled')
+            await props.repo.transitionPdc(props.actor, pdc.id, 'Bounced')
+          })}>Mark Bounced (Post-Deposit)</button>}
           {pdc.history[0] && <p className="muted">Last journal {pdc.history[pdc.history.length - 1]?.journal_id}</p>}
         </>
       )}
@@ -581,10 +649,17 @@ function SettlementBlock({ snap, exitId, actor, repo, act }: { snap: SeedSnapsho
       <p>Leave encashment {formatAed(result.leaveEncashmentFils)}</p>
       <p>Loan cleared {formatAed(result.loanDeductionFils)}</p>
       <p>Net settlement {formatAed(result.netSettlementFils)}</p>
-      <button className="cta" data-testid="settle-exit" onClick={() => act(async () => {
-        for (const dept of ['site', 'camp', 'hr', 'finance'] as const) await repo.updateClearance(actor, exit.id, dept)
-        await repo.settleExit(actor, exit.id)
-      })}>Approve Gratuity Settlement</button>
+      <p><bdi dir="ltr">14-day SLA</bdi></p>
+      {exit.settled && <p data-testid="settlement-result">Settlement approved · Net {formatAed(result.netSettlementFils)}</p>}
+      <button className="cta" data-testid="settle-exit" disabled={!(exit.clearance.site && exit.clearance.camp && exit.clearance.hr && exit.clearance.finance) || exit.settled} onClick={() => act(async () => { await repo.settleExit(actor, exit.id) })}>Approve Gratuity Settlement</button>
+      <button className="secondary" data-testid="export-ff" disabled={!exit.settled} onClick={() => act(async () => {
+        const { buildBilingualPdf } = await import('../../engines/pdfExporter')
+        const pdf = await buildBilingualPdf('Final settlement', 'تسوية نهائية', [
+          { labelEn: 'Gratuity', labelAr: 'مكافأة', value: formatAed(result.gratuityFils) },
+          { labelEn: 'Net settlement', labelAr: 'الصافي', value: formatAed(result.netSettlementFils) },
+        ])
+        download(pdf, 'final-settlement-SAMPLE.pdf')
+      })}>Export F&F PDF</button>
     </div>
   )
 }

@@ -257,6 +257,7 @@ export interface Settings {
   wps_denominator: 'gross_earned' | 'fixed_contract'
   wps_behaviour: 'block' | 'warn'
   sandbox: boolean
+  time_cards_locked: boolean
 }
 
 export interface SeedSnapshot {
@@ -285,5 +286,5 @@ export interface SeedSnapshot {
   payrollExceptions: { employee_id: string; advance_fils?: number; iban?: string }[]
 }
 
-export const SEED_VERSION = 5
-export const SCHEMA_VERSION = 5
+export const SEED_VERSION = 6
+export const SCHEMA_VERSION = 6
