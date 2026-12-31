@@ -43,7 +43,7 @@ export function OverviewPage(props: {
             <div className="hero-copy">
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <div className="micro">TOTAL ACTIVE WORKFORCE</div>
-                <span className="glass">+98.4% attendance</span>
+                <span className="glass">+{((props.snap.attendancePresentToday / Math.max(props.active, 1)) * 100).toFixed(1)}% attendance</span>
               </div>
               <div className="hero-num tabular-nums">{formatCount(props.active)}</div>
               <div className="hero-sub">{formatCount(props.snap.attendancePresentToday)} present today</div>
@@ -101,7 +101,7 @@ export function OverviewPage(props: {
         </article>
         <div className="kpi-grid">
           <Kpi icon="camp" label="Camp Capacity" value={`${beds ? ((occupied / beds) * 100).toFixed(1) : '0'}%`} sub="Occupied beds" series={props.snap.camps.map((c) => c.capacity_beds)} />
-          <Kpi icon="site" label="Sites Active" value={formatCount(props.snap.settings.site_count)} sub="Operational sites" series={props.snap.sites.map((_, i) => i + 1)} />
+          <Kpi icon="site" label="Sites Active" value={formatCount(props.snap.settings.site_count)} sub="100% operational" series={props.snap.sites.map((_, i) => i + 1)} />
           <Kpi icon="wps" label="WPS Ready" value={`${((props.ready / props.snap.employees.length) * 100).toFixed(1)}%`} sub={`${formatCount(props.ready)} / ${formatCount(props.snap.employees.length)} staff`} />
           <Kpi icon="pdc" label="PDC Vault" value={formatAedCompact(props.vault.amountFils)} sub={`${props.vault.count} cheques held`} series={props.snap.pdcs.filter((p) => p.state === 'Held' || p.state === 'Deposited').map((p) => p.amount_fils)} />
         </div>

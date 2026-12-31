@@ -34,6 +34,35 @@ export function trialBalance(journals: PostedJournal[]): { rows: AccountBalance[
   return { rows, debitFils, creditFils, deltaFils: debitFils - creditFils }
 }
 
+export const ACCOUNT_NAMES: Record<string, string> = {
+  '1001': 'Petty Cash',
+  '1002': 'Bank Account',
+  '1003': 'PDC Receivable',
+  '1200': 'Accounts Receivable',
+  '2003': 'PDC Payable',
+  '2200': 'Salaries Payable',
+  '3000': 'Share Capital',
+  '3100': 'Retained Earnings',
+  '4000': 'Revenue',
+  '5100': 'Salary Expense',
+  '6100': 'Bank Charges',
+}
+
+export function accountName(account: string): string {
+  return ACCOUNT_NAMES[account] ?? account
+}
+
+export function balanceSheet(journals: PostedJournal[]): { assetsFils: Fils; liabilitiesFils: Fils; equityFils: Fils; differenceFils: Fils } {
+  const tb = trialBalance(journals)
+  const assetsFils = tb.rows.filter((r) => r.account.startsWith('1')).reduce((s, r) => s + r.debitFils - r.creditFils, 0)
+  const liabilitiesFils = tb.rows.filter((r) => r.account.startsWith('2')).reduce((s, r) => s + r.creditFils - r.debitFils, 0)
+  const capitalFils = tb.rows.filter((r) => r.account.startsWith('3')).reduce((s, r) => s + r.creditFils - r.debitFils, 0)
+  const revenueFils = tb.rows.filter((r) => r.account.startsWith('4')).reduce((s, r) => s + r.creditFils - r.debitFils, 0)
+  const expenseFils = tb.rows.filter((r) => r.account.startsWith('5') || r.account.startsWith('6')).reduce((s, r) => s + r.debitFils - r.creditFils, 0)
+  const equityFils = capitalFils + revenueFils - expenseFils
+  return { assetsFils, liabilitiesFils, equityFils, differenceFils: assetsFils - liabilitiesFils - equityFils }
+}
+
 export function assertBalanced(lines: JournalLine[]): void {
   const debit = lines.reduce((s, l) => s + l.debitFils, 0)
   const credit = lines.reduce((s, l) => s + l.creditFils, 0)

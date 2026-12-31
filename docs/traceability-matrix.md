@@ -4,6 +4,13 @@ PRD section 2 lists 11 HR + 10 Payroll + 7 ESS + 12 Finance = 40 named items, wh
 
 Status: **working** means a screen, repository method, and automated test exist. **partial** means the screen and data exist but the workflow is thinner than the PRD.
 
+## ASSUMPTION
+
+- Daily OT cap stays configurable at 2 hours and is an UNVERIFIED rule. A request above the cap shows “exceeds configured daily OT cap (UNVERIFIED rule)” and is accepted after supervisor approval, so PRD Script 2 can submit 4 hours.
+- The default WPS export is one combined sample `.SIF` whose SCR count is 2,500. Split-by-bank export remains optional. Neither file is for bank submission.
+- Transfer direction follows the PRD: Al Muhaisnah Camp A to Al Quoz Camp B. Queue and activity text use that direction.
+- Camp E stays in the seed because the PRD specifies 5 camps, and it is omitted from the default Camps queue so that queue follows the mock order.
+
 ## 10 client requirements
 
 | # | PRD wording | Screen | Repo method | Test | Status |

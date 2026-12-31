@@ -36,5 +36,5 @@ export function expiringWithin(documents: EmployeeDocument[], days: number, toda
 }
 
 export function wpsReadyCount(employees: Employee[]): number {
-  return employees.filter((e) => e.status !== 'Exited' && /^\d{14}$/.test(e.mohre_person_id) && e.iban.startsWith('AE')).length
+  return employees.filter((e) => e.wps_ready && /^\d{14}$/.test(e.mohre_person_id) && e.iban.startsWith('AE')).length
 }

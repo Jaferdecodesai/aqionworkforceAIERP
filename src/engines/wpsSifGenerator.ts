@@ -50,6 +50,16 @@ function assertLine(line: SifEmployeeLine): void {
  * Build split SIF files keyed by establishment + bank.
  * EDR fixed/variable are scaled so fixed + variable = net pay, and SCR-08 equals the sum of those net amounts.
  */
+export function buildCombinedSif(
+  lines: SifEmployeeLine[],
+  opts: { employerId: string; employerRouting: string; fileDate: string; fileTime: string; salaryMonth: string; employerRef: string },
+): SifFile {
+  const files = buildSifFiles(lines.map((line) => ({ ...line, establishmentId: opts.employerId, bankCode: 'ALL' })), opts)
+  const file = files[0]
+  if (!file) throw new Error('No SIF lines')
+  return { ...file, establishmentId: opts.employerId, bankCode: 'ALL', edrCount: lines.length }
+}
+
 export function buildSifFiles(
   lines: SifEmployeeLine[],
   opts: { employerId: string; employerRouting: string; fileDate: string; fileTime: string; salaryMonth: string; employerRef: string },

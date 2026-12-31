@@ -153,10 +153,9 @@ describe('store access and ledger guards', () => {
       approved: true,
     }
     await repo.addTimesheet(site, { ...base, id: 'TS-OT-AM', ot_day_hrs: 2, start_min: 8 * 60, end_min: 14 * 60 })
-    await expect(repo.addTimesheet(site, { ...base, id: 'TS-OT-PM', ot_day_hrs: 2, start_min: 15 * 60, end_min: 21 * 60 })).rejects.toThrow(/Daily overtime cap exceeded/)
-    const audit = (await repo.getSnapshot()).audit
-    expect(audit.some((row) => row.action === 'timesheet.reject' && row.entity === 'TS-OT-PM' && row.detail === 'Daily overtime cap exceeded')).toBe(true)
-    expect((await repo.getSnapshot()).timesheets.some((row) => row.id === 'TS-OT-PM')).toBe(false)
+    const second = await repo.addTimesheet(site, { ...base, id: 'TS-OT-PM', ot_day_hrs: 2, start_min: 15 * 60, end_min: 21 * 60 })
+    expect(second.status).toBe('Review')
+    expect((await repo.getSnapshot()).timesheets.some((row) => row.id === 'TS-OT-PM')).toBe(true)
   })
 
   it('scopes camp supervisors and rejects deceased rejoin', async () => {

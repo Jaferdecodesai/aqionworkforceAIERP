@@ -60,9 +60,9 @@ export function EssApp(props: { snap: SeedSnapshot; repo: WorkforceStore; locale
             setMsg(err instanceof Error ? err.message : 'Request could not be submitted')
           }
         }}>
-          <label>Hours <input name="hours" defaultValue="2" inputMode="numeric" /></label>
-          <label>Arabic note <textarea name="ar" dir="auto" defaultValue="أطلب اعتماد ساعتين إضافيتين نهاريتين." /></label>
-          <label>English gloss <input name="en" defaultValue="Request approval for 2 hours of daytime overtime." /></label>
+          <label className="ess-field">Hours <input name="hours" defaultValue="4" inputMode="numeric" /></label>
+          <label className="ess-field">Arabic note <textarea name="ar" dir="auto" defaultValue="أطلب اعتماد 4 ساعات إضافية نهارية." /></label>
+          <label className="ess-field">English gloss <input name="en" defaultValue="Request approval for 4 hours of daytime overtime." /></label>
           <button className="cta" data-testid="submit-ot">Submit overtime</button>
           {msg && <p role="status">{msg}</p>}
           <p>Arabic copy pending native review.</p>

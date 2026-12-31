@@ -125,6 +125,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
       pdpl_consent: n % 23 !== 0,
       phone: `+97150${String(1000000 + n).slice(-7)}`,
       emirates_id: `784-1990-${String(1000000 + n).slice(-7)}-1`,
+      wps_ready: n > 9,
     })
   }
 
@@ -162,7 +163,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     food_fils: 150_000,
     housing_fils: 0,
     join_date: exitJoin,
-    status: 'Active',
+    status: 'Exited',
     nationality: 'IN',
   })
 
@@ -276,7 +277,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
       tenant_id: TENANT_ID,
       id: `TR-EXTRA-${i + 1}`,
       employee_id: emp.id,
-      from_camp_id: emp.camp_id!,
+      from_camp_id: 'CAMP-D',
       to_camp_id: 'CAMP-A',
       to_room_id: destRoom.id,
       to_bed: 'Bed 1',
@@ -427,8 +428,8 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
 
   // 18 PDCs: mix of received/issued. One bounced with full history. Vault excludes bounced, cleared, cancelled, returned.
   receive('PDC-08821', 'Al Jaber Group', 4_500_000, '2027-01-15', 'INV-1001')
-  for (let i = 0; i < 8; i++) {
-    receive(`PDC-R-${i + 1}`, `Customer ${i + 1}`, 1_200_000 + i * 50_000, addDays(DEMO_TODAY, 10 + i), null)
+  for (let i = 0; i < 10; i++) {
+    receive(`PDC-R-${i + 1}`, `Customer ${i + 1}`, (i === 0 ? 112_800_000 : 1_200_000 + i * 50_000), addDays(DEMO_TODAY, 10 + i), null)
   }
   // Script 4 cheque: received, deposited, still deposited, AED 45,000.
   receive('PDC-45000', 'Sample Customer LLC', 4_500_000, '2026-12-20', 'INV-45000')
@@ -518,7 +519,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
   }
 
   const activity: ActivityItem[] = [
-    { tenant_id: TENANT_ID, id: 'ACT-1', actor: 'Amal Al-Mansoori · EMP-1042', summary: 'Camp Transfer: Al Quoz → Al Muhaisnah', status: 'Review', at: '10:31 GST', route: '/camps/transfers/TR-1042' },
+    { tenant_id: TENANT_ID, id: 'ACT-1', actor: 'Amal Al-Mansoori · EMP-1042', summary: 'Camp Transfer: Al Muhaisnah → Al Quoz', status: 'Review', at: '10:31 GST', route: '/camps/transfers/TR-1042' },
     { tenant_id: TENANT_ID, id: 'ACT-2', actor: 'Omar Khalid · EMP-0482', summary: 'Timesheet: Dubai Marina MEP · 8.5 hrs', status: 'Verified', at: '10:24 GST', route: '/attendance/timesheets/EMP-0482' },
     { tenant_id: TENANT_ID, id: 'ACT-3', actor: 'WPS Batch DEC2026', summary: 'Payroll: 2,500 staff · SIF Generated', status: 'Verified', at: '09:53 GST', route: '/payroll/sif' },
     { tenant_id: TENANT_ID, id: 'ACT-4', actor: 'Muhammad Haris · EMP-1904', summary: 'Geofence Exception: Mussafah Substation', status: 'Blocked', at: '09:12 GST', route: '/camps/location/PING-2' },
@@ -564,7 +565,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     exits,
     activity,
     settings,
-    attendancePresentToday: 2462,
+    attendancePresentToday: 2355,
     payrollRuns: [],
     payrollLines: [],
     lockedPeriods: ['2026-11'],

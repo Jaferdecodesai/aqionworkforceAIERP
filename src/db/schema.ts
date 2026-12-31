@@ -31,6 +31,7 @@ export interface Employee {
   pdpl_consent: boolean
   phone: string
   emirates_id: string
+  wps_ready: boolean
 }
 
 export interface EmployeeDocument {
@@ -299,5 +300,5 @@ export interface SeedSnapshot {
   roleRevisions: RoleRevision[]
 }
 
-export const SEED_VERSION = 8
+export const SEED_VERSION = 9
 export const SCHEMA_VERSION = 6

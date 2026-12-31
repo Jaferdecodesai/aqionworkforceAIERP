@@ -55,9 +55,9 @@ a { color: inherit; }
 .hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .hero-tools { display: flex; align-items: center; gap: 8px; }
 .period-pill, .circle-btn {
-  border: 0; color: #fff; background: rgba(4, 35, 29, 0.45); border-radius: 999px; min-height: 32px; padding: 0 12px;
+  border: 0; color: #fff; background: rgba(4, 35, 29, 0.45); border-radius: 999px; min-height: 44px; min-width: 44px; padding: 0 12px;
 }
-.circle-btn { width: 32px; padding: 0; }
+.circle-btn { width: 44px; padding: 0; }
 .bars { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; height: 132px; margin-top: 22px; padding-inline: 4px; }
 .bar { flex: 1; max-width: 4px; border-radius: 999px; background: rgba(255,255,255,0.75); }
 .bar.on { background: #fff; }
@@ -84,11 +84,11 @@ a { color: inherit; }
 .pager button { width: 44px; height: 44px; border: 0; background: transparent; color: #4B5568; }
 .subject { display: flex; align-items: center; gap: 10px; text-align: start; margin: 10px 0; }
 .subject div { text-align: start; }
-.canvas h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.canvas h2 { white-space: normal; overflow: visible; }
 .inspector h2 { white-space: nowrap; font-size: 15px; }
-.inspector .status-pill { white-space: nowrap; }
+.inspector .status-pill { white-space: normal; }
 .filters { flex-wrap: nowrap; }
-.chip { min-height: 32px; padding: 0 4px; font-size: 10px; white-space: nowrap; }
+.chip { min-height: 44px; min-width: 44px; padding: 0 8px; font-size: 10px; white-space: nowrap; }
 .queue .filters { gap: 3px; }
 .queue { padding: 10px; }
 .inspector .status-pill { font-size: 10px; padding: 3px 6px; }
@@ -173,7 +173,7 @@ input, select, textarea { border: 1px solid #7C869B; }
   width: 6px; height: 6px; border-radius: 50%; display: inline-block; background: #10B981;
 }
 .icon-btn, .avatar {
-  width: 44px; height: 44px; border-radius: 50%;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; flex: 0 0 44px; border-radius: 50%;
   border: 0; background: transparent; color: var(--aq-ink);
   display: inline-flex; align-items: center; justify-content: center;
 }
@@ -349,6 +349,11 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
 @media (min-width: 621px) {
   .brand-pill .logo-mark { display: none; }
 }
+@media (max-width: 390px) {
+  .brand-pill .logo-lockup { display: none; }
+  .brand-pill .logo-mark { display: inline-flex; }
+  .table-wrap, .canvas { overflow-x: auto; }
+}
 .kpi-icon svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; }
 .kpi .num, .kpi-band .num { font-size: clamp(16px, 2.4vw, 34px); font-weight: 500; white-space: nowrap; min-width: 0; overflow: visible; }
 @media (max-width: 720px) {
@@ -362,6 +367,8 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
 }
 .modeb h2, .queue h2, .canvas h2, .inspector h2 { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.015em; }
 .chip, .status-pill { font-size: 12px; }
+.ess-field { display: grid; gap: 6px; margin-block: 10px; }
+.ess-field input, .ess-field textarea { width: 100%; min-height: 44px; }
 .inspector .status-pill { font-size: 11px; }
 .modeb { height: calc(100vh - 128px); min-height: 0; gap: 16px; }
 .modeb.with-kpis { height: calc(100vh - 248px); }

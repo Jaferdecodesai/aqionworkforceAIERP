@@ -30,7 +30,7 @@ export class ApiAdapter implements IAqionWorkforceRepo {
   getPayrollLines(actor: Actor): Promise<PayrollLine[]> { void actor; return this.unsupported() }
   lockTimeCards(actor: Actor): Promise<void> { void actor; return this.unsupported() }
   runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }> { void actor; return this.unsupported() }
-  buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> { void actor; return this.unsupported() }
+  buildSif(actor: Actor, mode?: 'combined' | 'split'): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> { void actor; void mode; return this.unsupported() }
   postPayrollGl(actor: Actor): Promise<JournalEntry> { void actor; return this.unsupported() }
   transitionPdc(actor: Actor, pdcId: string, to: PdcState): Promise<PdcRecord> { void actor; void pdcId; void to; return this.unsupported() }
   postJournal(actor: Actor, journal: JournalEntry): Promise<JournalEntry> { void actor; void journal; return this.unsupported() }

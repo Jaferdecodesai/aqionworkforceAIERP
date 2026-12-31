@@ -28,4 +28,19 @@ describe('benchmarks', () => {
     expect(elapsed).toBeLessThan(200)
     console.log(`payroll_sif_ms=${elapsed.toFixed(1)} files=${sif.files.length}`)
   })
+
+  it('shows payroll totals for 2,500 employees in under 500ms of compute', async () => {
+    const repo = createMemoryRepo()
+    await repo.bootstrap()
+    await repo.clearPayrollExceptions({ role: 'Payroll Officer', userId: 'pay', employeeId: null })
+    const actor = { role: 'Payroll Officer' as const, userId: 'pay', employeeId: null }
+    await repo.lockTimeCards(actor)
+    const started = performance.now()
+    const result = await repo.runPayroll(actor)
+    const elapsed = performance.now() - started
+    expect(result.lines).toHaveLength(2500)
+    expect(result.run.total_net_fils).toBeGreaterThan(0)
+    expect(elapsed).toBeLessThan(500)
+    console.log(`payroll_totals_ms=${elapsed.toFixed(1)}`)
+  })
 })

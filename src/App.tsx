@@ -53,7 +53,7 @@ export function App() {
   const [hits, setHits] = useState<{ id: string; label: string; route: string }[]>([])
   const [deck, setDeck] = useState(0)
   const [rail, setRail] = useState('')
-  const [selected, setSelected] = useState('')
+  const [selected, setSelected] = useState(() => parseRoute().id)
   const [filter, setFilter] = useState('All')
   const [expanded, setExpanded] = useState(false)
   const [notice, setNotice] = useState('')
@@ -67,7 +67,7 @@ export function App() {
   }
 
   useEffect(() => {
-    const onPop = () => setRoute(parseRoute())
+    const onPop = () => { const next = parseRoute(); setRoute(next); if (next.id) setSelected(next.id) }
     window.addEventListener('popstate', onPop)
     repo.bootstrap().then((result) => {
       setHydratedMs(result.hydratedMs)
@@ -150,7 +150,7 @@ export function App() {
         onTheme={() => setThemeManual(theme === 'light' ? 'obsidian' : 'light')}
         onLocale={() => setLocale(locale === 'en' ? 'ar' : 'en')}
         onPersona={() => setPersonaOpen(true)}
-        initials={persona.label.slice(0, 2).toUpperCase()}
+        initials={persona.role === 'Super Admin' ? 'LN' : persona.label.slice(0, 2).toUpperCase()}
         locale={locale}
       />
 
@@ -195,10 +195,10 @@ export function App() {
       {searchOpen && (
         <div className="modal" role="dialog" aria-label="Command search">
           <div className="modal-card">
-            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search staff, camps, PDCs" aria-label="Search staff, camps, PDCs" />
+            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && hits[0]) { go(hits[0].route); setSearchOpen(false) } }} placeholder="Search staff, camps, PDCs" aria-label="Search staff, camps, PDCs" />
             <div className="persona">
               {hits.map((hit) => (
-                <button key={hit.id} onClick={() => { go(hit.route); setSearchOpen(false) }}>{hit.label}</button>
+                <button key={hit.id} onClick={() => { go(hit.route); setSearchOpen(false) }}><bdi dir="ltr">{hit.label}</bdi></button>
               ))}
             </div>
           </div>

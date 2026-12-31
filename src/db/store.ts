@@ -4,7 +4,7 @@ import { computeGratuity } from '../engines/uaeGratuity'
 import { breachesRollingCap, rangesOverlap } from '../engines/uaeOvertime'
 import { findTransition, bounceFeeJournal, assertNotSecurityDeposit, type PdcState } from '../engines/pdcAccounting'
 import { computePayrollBatch } from '../engines/payrollEngine'
-import { buildSifFiles, SIF_WATERMARK } from '../engines/wpsSifGenerator'
+import { buildCombinedSif, buildSifFiles, SIF_WATERMARK } from '../engines/wpsSifGenerator'
 import { assertCan, can, canReadEmployee, type Action } from '../rbac/can'
 import { guardTransition } from '../engines/blueprintEngine'
 import { toPayrollInputs, toSifLines } from './payrollInputs'
@@ -192,7 +192,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     }
     if (request.type === 'Overtime') {
       const hours = Number(request.payload.hours ?? 0)
-      if (hours > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
+      if (hours > this.require().settings.ot_daily_cap_hours) {
+        request.payload = { ...request.payload, cap_warning: 'exceeds configured daily OT cap (UNVERIFIED rule)' }
+      }
     }
     this.require().ess.push(request)
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'ess.submit', entity: request.id, detail: request.type })
@@ -244,7 +246,10 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   private assertTimesheet(sheet: Timesheet): void {
     const sameDay = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id && t.work_date === sheet.work_date)
     const dayOt = [...sameDay, sheet].reduce((sum, row) => sum + row.ot_day_hrs + row.ot_night_hrs + row.ot_rest_hrs, 0)
-    if (dayOt > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
+    if (dayOt > this.require().settings.ot_daily_cap_hours) {
+      // Soft cap: the UNVERIFIED daily limit warns and still accepts a supervisor-approved entry.
+      sheet.status = 'Review'
+    }
     const range = this.sheetRange(sheet)
     for (const other of sameDay) {
       const otherRange = this.sheetRange(other)
@@ -348,7 +353,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     await this.commit()
   }
 
-  async buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> {
+  async buildSif(actor: Actor, mode: 'combined' | 'split' = 'combined'): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> {
     this.guard(actor, 'payroll.write')
     if (!this.require().payrollRuns[0]) await this.runPayroll(actor)
     const started = performance.now()
@@ -373,7 +378,10 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const computed = workerResult.result?.lines ?? preview
     const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
     if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
-    const files = workerResult.result?.files?.length ? workerResult.result.files : buildSifFiles(toSifLines(snap.employees, computed), sifMeta)
+    const sifLines = toSifLines(snap.employees, computed)
+    const files = mode === 'split'
+      ? (workerResult.result?.files?.length ? workerResult.result.files : buildSifFiles(sifLines, sifMeta))
+      : [buildCombinedSif(sifLines, sifMeta)]
     if (snap.payrollRuns[0]) snap.payrollRuns[0].sif_built = true
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.sif', entity: snap.payrollRuns[0]?.id ?? 'RUN-122026', detail: 'sif_built' })
     await this.commit()
@@ -657,6 +665,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
         pdpl_consent: false,
         phone: '',
         emirates_id: '',
+        wps_ready: false,
       })
     }
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.import', entity: 'csv', detail: `${result.accepted.length} accepted, ${result.rejected.length} rejected` })

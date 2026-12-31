@@ -34,7 +34,7 @@ export interface IAqionWorkforceRepo {
   getPayrollLines(actor: Actor): Promise<PayrollLine[]>
   lockTimeCards(actor: Actor): Promise<void>
   runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }>
-  buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }>
+  buildSif(actor: Actor, mode?: 'combined' | 'split'): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }>
   postPayrollGl(actor: Actor): Promise<JournalEntry>
   transitionPdc(actor: Actor, pdcId: string, to: PdcState): Promise<PdcRecord>
   postJournal(actor: Actor, journal: JournalEntry): Promise<JournalEntry>

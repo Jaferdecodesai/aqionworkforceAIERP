@@ -26,7 +26,7 @@ export function FloatingCapsuleBar(props: {
         <Logo variant="mark" theme={props.theme} className="logo-mark" />
         <button className="search-pill" onClick={props.onSearch}>
           <span aria-hidden="true">⌕</span>
-          <span className="label">{props.dark ? 'Search workforce, camps, tasks…' : 'Search staff, camps, PDCs'}</span>
+          <span className="label">Search staff, camps, PDCs</span>
           <span className="kbd">⌘K</span>
         </button>
       </div>
