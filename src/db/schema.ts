@@ -281,5 +281,5 @@ export interface SeedSnapshot {
   attendancePresentToday: number
 }
 
-export const SEED_VERSION = 3
-export const SCHEMA_VERSION = 3
+export const SEED_VERSION = 4
+export const SCHEMA_VERSION = 4

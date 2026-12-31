@@ -10,6 +10,8 @@ type LogoProps = {
 
 function themed(svg: string, theme: 'light' | 'obsidian', uid: string): string {
   let out = svg
+    .replace(/\swidth="[^"]*"/, '')
+    .replace(/\sheight="[^"]*"/, '')
     .replace(/id="emblemGrad"/g, `id="emblemGrad-${uid}"`)
     .replace(/url\(#emblemGrad\)/g, `url(#emblemGrad-${uid})`)
   if (theme === 'obsidian') {

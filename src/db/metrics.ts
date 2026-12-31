@@ -17,9 +17,8 @@ export function supervisorAlert(camp: Camp, employees: Employee[], ratio: number
 export function pendingApprovals(snapshot: Pick<SeedSnapshot, 'transfers' | 'ess' | 'pdcs' | 'documents'>): number {
   const transfers = snapshot.transfers.filter((t: Transfer) => t.status === 'Pending').length
   const ess = snapshot.ess.filter((e: EssRequest) => e.status === 'Pending').length
-  const docs = snapshot.documents.filter((d: EmployeeDocument) => d.status === 'Review').length
-  const pdcs = snapshot.pdcs.filter((p: PdcRecord) => p.state === 'Held' || p.state === 'Deposited' || p.state === 'Bounced').length
-  return transfers + ess + docs + pdcs
+  const pdcs = snapshot.pdcs.filter((p: PdcRecord) => p.state === 'Bounced' || p.state === 'Deposited' || (p.state === 'Held' && p.cheque_date <= '2026-12-31')).length
+  return transfers + ess + pdcs
 }
 
 /** PDC vault: held or deposited cheques only. Bounced, cleared, cancelled and returned are excluded. */

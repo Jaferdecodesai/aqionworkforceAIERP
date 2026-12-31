@@ -1,72 +1,65 @@
 # Traceability matrix
 
-The PRD executive summary says “10 client requirements” and “39 ERP sub-capabilities”. The numbered lists in Document 1 section 2 are the source used here. Counting those lists gives **11 HR + 10 Payroll + 7 ESS + 12 Finance = 40** named ERP items, not 39. The mismatch is flagged rather than forced. Leave Management also appears in the attendance module narrative.
+PRD section 2 lists 11 HR + 10 Payroll + 7 ESS + 12 Finance = 40 named items, while the executive summary says 39. The mismatch is flagged, not forced.
+
+Status: **working** means a screen, repository method, and automated test exist. **partial** means the screen and data exist but the workflow is thinner than the PRD.
 
 ## 10 client requirements
 
-| # | PRD wording | Route | Data | Repo method | Test |
+| # | PRD wording | Screen | Repo method | Test | Status |
 | --- | --- | --- | --- | --- | --- |
-| 1 | employee database management | /workforce/directory | employees | listEmployees, upsertEmployee | seed snapshot |
-| 2 | individual timesheets | /attendance | timesheets | addTimesheet | OT unit test |
-| 3 | daily work and task tracking | /camps | daily_tasks | getSnapshot | seed |
-| 4 | employee location tracking | /camps, /ess | location_pings | purgeLocationPings | consent gate in ESS |
-| 5 | camp-wise allocation | /camps | camps, rooms | approveTransfer | script path |
-| 6 | camp-wise staff headcount and detailed reports | /camps | camps | getSnapshot | camp PDF test |
-| 7 | site-wise manpower allocation and reporting | /camps | work_sites | getSnapshot | seed site count |
-| 8 | daily attendance/working hours/overtime tracking | /attendance | timesheets | decideEss, runPayroll | payroll worked example |
-| 9 | inter-camp and inter-site transfers | /camps | transfers | approveTransfer | seed direction |
-| 10 | customized consolidated dashboards | / | all | getSnapshot | live counts |
+| 1 | employee database management | /workforce | listEmployees, upsertEmployee | seed snapshot | working |
+| 2 | individual timesheets | /attendance | addTimesheet | OT unit test | working |
+| 3 | daily work and task tracking | /camps | getSnapshot | seed tasks | partial |
+| 4 | employee location tracking | /camps, /ess | purgeLocationPings | ESS consent copy | partial |
+| 5 | camp-wise allocation | /camps | approveTransfer | Playwright script 1 | working |
+| 6 | camp-wise staff headcount and detailed reports | /camps | getSnapshot | camp PDF test | working |
+| 7 | site-wise manpower allocation and reporting | /camps | getSnapshot | seed site count | partial |
+| 8 | daily attendance/working hours/overtime tracking | /attendance | decideEss, runPayroll | Playwright script 2 | working |
+| 9 | inter-camp and inter-site transfers | /camps | approveTransfer | Playwright script 1 | working |
+| 10 | customized consolidated dashboards | / | getSnapshot | Playwright overview | working |
 
-## ERP sub-capabilities as listed in PRD section 2
+## ERP items
 
-### Workforce and HR Management
-1. Employee DB (2,500)
-2. Employee Info & Documents
-3. Document Expiry Reminders
-4. Missing Documents Tracking
-5. Leave Management
-6. Final Settlement
-7. Role Change
-8. Clearance List
-9. Warning/Appreciation Letters
-10. Employee Re-Join
-11. HR Reports [PDF]
-
-### Payroll Management
-12. Salary Time Cards
-13. Component Management
-14. Salary Structure
-15. Allowance/Deduction
-16. Advance Management
-17. WPS Generation
-18. Monthly Payroll
-19. Payslips
-20. Attendance Management
-21. Payroll Reports [PDF]
-
-### Employee Self Service
-22. Employee Profile
-23. Payroll
-24. Leave/Loan Requests
-25. Timesheets
-26. Ticket/Overtime Requests
-27. Onboarding/Exit Forms
-28. HR Circulars [PDF]
-
-### Financial Accounting
-29. Chart of Accounts
-30. Journal Entries
-31. Payments
-32. Receipts
-33. Petty Cash
-34. Bank Reconciliation
-35. Accounts Payable/Receivable
-36. PDC Management
-37. Daybook
-38. Trial Balance
-39. Profit & Loss
-40. Balance Sheet [PDF]
-
-Each item is reachable from the matching tab rail or ESS view. Several finance and HR actions are present as working repository operations; some report PDFs beyond payslip and camp headcount are still thin. See the final report for gaps.
-
-ASSUMPTION: the missing “Applicable ERP Modules” document is not in the repo, so the section 2 lists are treated as the 39-capability source and the count mismatch is reported.
+| # | Item | Screen | Repo method | Test | Status |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Employee DB (2,500) | /workforce | listEmployees | virtualization Playwright | working |
+| 2 | Employee Info & Documents | /workforce | getEmployee | access test | working |
+| 3 | Document Expiry Reminders | /workforce | renewDocument | Playwright script 5 | working |
+| 4 | Missing Documents Tracking | /workforce | getSnapshot | seed missing count | partial |
+| 5 | Leave Management | /attendance, /ess | submitEss, decideEss | seed ESS leave | partial |
+| 6 | Final Settlement | /workforce | settleExit | Playwright script 3 | working |
+| 7 | Role Change | /workforce | upsertEmployee | access matrix | partial |
+| 8 | Clearance List | /workforce | updateClearance | Playwright script 3 | working |
+| 9 | Warning/Appreciation Letters | /workforce | getSnapshot | PDF payslip path reused | partial |
+| 10 | Employee Re-Join | /workforce | rejoin | repo guard | partial |
+| 11 | HR Reports [PDF] | /workforce | getSnapshot | camp/payslip PDF tests | partial |
+| 12 | Salary Time Cards | /payroll | runPayroll | payroll benchmark | working |
+| 13 | Component Management | /payroll | getSnapshot | payroll engine | partial |
+| 14 | Salary Structure | /payroll | runPayroll | worked example | working |
+| 15 | Allowance/Deduction | /payroll | runPayroll | worked example | working |
+| 16 | Advance Management | /payroll | clearPayrollExceptions | Playwright script 2 | working |
+| 17 | WPS Generation | /payroll | buildSif | SIF unit + script 2 | working |
+| 18 | Monthly Payroll | /payroll | runPayroll | benchmark | working |
+| 19 | Payslips | /payroll, /ess | buildSif | PDF test | working |
+| 20 | Attendance Management | /attendance | addTimesheet | script 2 | working |
+| 21 | Payroll Reports [PDF] | /payroll | runPayroll | PDF test | partial |
+| 22 | Employee Profile | /ess | getEmployee | ESS self-only | working |
+| 23 | Payroll | /ess | getSnapshot | ESS screen | partial |
+| 24 | Leave/Loan Requests | /ess | submitEss | seed loans | partial |
+| 25 | Timesheets | /ess | addTimesheet | OT test | partial |
+| 26 | Ticket/Overtime Requests | /ess | submitEss | Playwright script 2 | working |
+| 27 | Onboarding/Exit Forms | /ess | getSnapshot | ESS requests view | partial |
+| 28 | HR Circulars [PDF] | /ess | getSnapshot | ESS circulars view | partial |
+| 29 | Chart of Accounts | /finance | getSnapshot | trial balance test | partial |
+| 30 | Journal Entries | /finance | postJournal, reverseJournal | trial balance | working |
+| 31 | Payments | /finance | postJournal | journal balance | partial |
+| 32 | Receipts | /finance | postJournal | journal balance | partial |
+| 33 | Petty Cash | /finance | postJournal | finance screen | partial |
+| 34 | Bank Reconciliation | /finance | getSnapshot | finance screen | partial |
+| 35 | Accounts Payable/Receivable | /finance | transitionPdc | script 4 | partial |
+| 36 | PDC Management | /finance | transitionPdc | Playwright script 4 | working |
+| 37 | Daybook | /finance | getSnapshot | journal list | partial |
+| 38 | Trial Balance | /finance | getSnapshot | delta 0 test | working |
+| 39 | Profit & Loss | /finance | getSnapshot | journal seed | partial |
+| 40 | Balance Sheet [PDF] | /finance | getSnapshot | trial balance | partial |

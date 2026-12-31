@@ -366,6 +366,19 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
       approver_id: null,
     })
   }
+  for (let i = 0; i < 3; i++) {
+    ess.push({
+      tenant_id: TENANT_ID,
+      id: `ESS-FLAG-${i + 1}`,
+      employee_id: empId(140 + i),
+      type: i === 2 ? 'Ticket' : 'Overtime',
+      message_ar: 'طلب مراجعة.',
+      gloss_en: 'Review flag.',
+      payload: { hours: 2, kind: 'day' },
+      status: 'Pending',
+      approver_id: null,
+    })
+  }
 
   const journals: JournalEntry[] = []
   let jv = 1

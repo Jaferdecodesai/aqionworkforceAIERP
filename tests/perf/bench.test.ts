@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { generateSeed } from '../../src/db/seed2500'
+import { buildSearchIndex, searchIndex } from '../../src/db/searchIndex'
+import { createMemoryRepo } from '../../src/db/indexedDbAdapter'
+
+describe('benchmarks', () => {
+  it('searches 2,500 employees under 15ms after the index is built', () => {
+    const index = buildSearchIndex(generateSeed())
+    const started = performance.now()
+    const hits = searchIndex(index, 'EMP-1042')
+    const elapsed = performance.now() - started
+    expect(hits[0]?.id).toBe('EMP-1042')
+    expect(elapsed).toBeLessThan(15)
+    console.log(`search_ms=${elapsed.toFixed(3)}`)
+  })
+
+  it('runs payroll calculation and SIF build under 200ms', async () => {
+    const repo = createMemoryRepo()
+    await repo.bootstrap()
+    repo.clearPayrollExceptions()
+    const actor = { role: 'Payroll Officer' as const, userId: 'pay', employeeId: null }
+    const started = performance.now()
+    await repo.runPayroll(actor)
+    const sif = await repo.buildSif(actor)
+    const elapsed = performance.now() - started
+    expect(sif.files.length).toBeGreaterThan(0)
+    expect(elapsed).toBeLessThan(200)
+    console.log(`payroll_sif_ms=${elapsed.toFixed(1)} files=${sif.files.length}`)
+  })
+})
