@@ -263,6 +263,15 @@ export interface Settings {
   import_salary_cap_aed: number
 }
 
+export interface RoleRevision {
+  tenant_id: string
+  id: string
+  employee_id: string
+  trade: string
+  basic_fils: Fils
+  status: 'Pending' | 'Approved' | 'Rejected'
+}
+
 export interface SeedSnapshot {
   employees: Employee[]
   documents: EmployeeDocument[]
@@ -287,7 +296,8 @@ export interface SeedSnapshot {
   payrollLines: PayrollLine[]
   lockedPeriods: string[]
   payrollExceptions: { employee_id: string; advance_fils?: number; iban?: string }[]
+  roleRevisions: RoleRevision[]
 }
 
-export const SEED_VERSION = 7
+export const SEED_VERSION = 8
 export const SCHEMA_VERSION = 6

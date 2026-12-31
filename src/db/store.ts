@@ -69,6 +69,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       reseeded = true
       await this.commit()
     }
+    this.snapshot.roleRevisions ??= []
     this.index = buildSearchIndex(this.snapshot)
     this.purgeExpiredPings()
     return { snapshot: clone(this.snapshot), hydratedMs: performance.now() - started, reseeded }
@@ -573,15 +574,47 @@ export class WorkforceStore implements IAqionWorkforceRepo {
 
   async reviseCompensation(actor: Actor, employeeId: string, trade: string, basicFils: number): Promise<Employee> {
     this.guard(actor, 'workforce.write')
-    const roleGate = guardTransition({ kind: 'role', state: 'Draft', openedAt: DEMO_NOW_ISO }, 'Approved', actor.role)
-    if (!roleGate.ok) throw new Error(roleGate.reason)
     if (!Number.isInteger(basicFils) || basicFils <= 0) throw new Error('Basic salary must be integer fils')
     const emp = this.require().employees.find((e) => e.id === employeeId)
     if (!emp) throw new Error('Employee not found')
-    const before = `${emp.trade}:${emp.basic_fils}`
-    emp.trade = trade
-    emp.basic_fils = basicFils
-    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.revise', entity: employeeId, detail: `${before} -> ${trade}:${basicFils}` })
+    const revision = {
+      tenant_id: TENANT_ID,
+      id: `ROLE-${employeeId}-${this.require().roleRevisions.length + 1}`,
+      employee_id: employeeId,
+      trade,
+      basic_fils: basicFils,
+      status: 'Pending' as const,
+    }
+    this.require().roleRevisions.push(revision)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.revise.submit', entity: revision.id, detail: `${trade}:${basicFils}` })
+    await this.commit()
+    return clone(emp)
+  }
+
+  async decideRoleRevision(actor: Actor, revisionId: string, decision: 'Approved' | 'Rejected'): Promise<Employee> {
+    this.guard(actor, 'workforce.write')
+    const revision = this.require().roleRevisions.find((row) => row.id === revisionId)
+    if (!revision) throw new Error('Role revision not found')
+    const gate = guardTransition({ kind: 'role', state: revision.status, openedAt: DEMO_NOW_ISO }, decision, actor.role)
+    if (!gate.ok) throw new Error(gate.reason)
+    const emp = this.require().employees.find((e) => e.id === revision.employee_id)
+    if (!emp) throw new Error('Employee not found')
+    revision.status = decision
+    if (decision === 'Approved') {
+      emp.trade = revision.trade
+      emp.basic_fils = revision.basic_fils
+    }
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.revise.decide', entity: revision.id, detail: decision })
+    await this.commit()
+    return clone(emp)
+  }
+
+  async approvePendingEmployee(actor: Actor, employeeId: string): Promise<Employee> {
+    this.guard(actor, 'workforce.write')
+    const emp = this.require().employees.find((e) => e.id === employeeId)
+    if (!emp || emp.status !== 'Pending') throw new Error('Only pending imported employees can be approved')
+    emp.status = 'Active'
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.approve', entity: employeeId, detail: 'Pending import approved' })
     await this.commit()
     return clone(emp)
   }

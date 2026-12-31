@@ -21,6 +21,8 @@ export interface IAqionWorkforceRepo {
   listEmployees(actor: Actor): Promise<Employee[]>
   upsertEmployee(actor: Actor, employee: Employee): Promise<Employee>
   reviseCompensation(actor: Actor, employeeId: string, trade: string, basicFils: number): Promise<Employee>
+  decideRoleRevision(actor: Actor, revisionId: string, decision: 'Approved' | 'Rejected'): Promise<Employee>
+  approvePendingEmployee(actor: Actor, employeeId: string): Promise<Employee>
   importEmployees(actor: Actor, csv: string, mapping?: { name_en: string; name_ar: string; trade: string; nationality: string; basic_aed: string }): Promise<{ accepted: number; duplicates: string[]; rejected: { line: number; reason: string }[] }>
   renewDocument(actor: Actor, documentId: string, expiryDate: string): Promise<EmployeeDocument>
   assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void>

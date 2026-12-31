@@ -11,7 +11,7 @@ export interface WorkflowRecord {
 const TRANSITIONS: Record<WorkflowKind, Record<string, string[]>> = {
   transfer: { Pending: ['Approved', 'Deferred'], Approved: [], Deferred: ['Pending'] },
   exit: { Open: ['Clearance', 'Settled'], Clearance: ['Settled'], Settled: [] },
-  role: { Draft: ['Approved', 'Rejected'], Approved: [], Rejected: [] },
+  role: { Pending: ['Approved', 'Rejected'], Approved: [], Rejected: [] },
   ess: { Pending: ['Approved', 'Rejected'], Approved: [], Rejected: [] },
   leave: { Pending: ['Approved', 'Rejected'], Approved: [], Rejected: [] },
   overtime: { Pending: ['Approved', 'Rejected'], Approved: [], Rejected: [] },

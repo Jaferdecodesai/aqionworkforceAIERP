@@ -47,16 +47,18 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Two-tier onboarding: map columns, reject duplicates, then assign rule-code employee IDs. */
-const PII_PATTERNS: { label: string; pattern: RegExp }[] = [
-  { label: 'Emirates ID', pattern: /784-\d{4}-\d{7}-\d/ },
+const PII_PATTERNS: { label: string; pattern: RegExp; compact?: boolean }[] = [
+  { label: 'Emirates ID', pattern: /(?<!\d)784\d{4}\d{7}\d(?!\d)/, compact: true },
   { label: 'email', pattern: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i },
-  { label: 'phone number', pattern: /(?:\+971|00971|0)?5\d{8}\b/ },
+  { label: 'phone number', pattern: /(?<!\d)(?:\+?971|00971|0)?5\d{8}(?!\d)/, compact: true },
   { label: 'IBAN', pattern: /\bAE\d{2}[A-Z0-9]{19}\b/i },
 ]
 
 export function piiReason(value: string): string | null {
+  const compact = value.replace(/[\s-]/g, '')
   for (const item of PII_PATTERNS) {
-    if (item.pattern.test(value)) return `Free-text field contains a ${item.label}`
+    const haystack = item.compact ? compact : value
+    if (item.pattern.test(haystack)) return `Free-text field contains a ${item.label}`
   }
   return null
 }

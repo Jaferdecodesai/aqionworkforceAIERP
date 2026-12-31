@@ -573,6 +573,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
       { employee_id: 'EMP-0008', advance_fils: 180_000 },
       { employee_id: 'EMP-0009', iban: 'AE000000000000000000000' },
     ],
+    roleRevisions: [],
   }
 }
 

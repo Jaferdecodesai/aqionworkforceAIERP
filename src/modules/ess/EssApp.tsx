@@ -5,7 +5,7 @@ import type { WorkforceStore } from '../../db/store'
 import { formatAed } from '../../engines/money'
 import { StatusPill } from '../../shell/StatusPill'
 
-export function EssApp(props: { snap: SeedSnapshot; repo: WorkforceStore; locale: 'en' | 'ar'; setLocale: (v: 'en' | 'ar') => void; onExit: () => void; refresh: () => Promise<void> }) {
+export function EssApp(props: { snap: SeedSnapshot; repo: WorkforceStore; locale: 'en' | 'ar'; setLocale: (v: 'en' | 'ar') => void; onExit: () => void; refresh: () => Promise<void>; workerFallback?: string | null }) {
   const emp = props.snap.employees.find((e) => e.id === 'EMP-1042')!
   const loan = props.snap.loans.find((l) => l.employee_id === 'EMP-1042')
   const line = props.snap.payrollLines.find((l) => l.employee_id === 'EMP-1042')
@@ -13,6 +13,7 @@ export function EssApp(props: { snap: SeedSnapshot; repo: WorkforceStore; locale
   const [msg, setMsg] = useState('')
   return (
     <div className="app ess">
+      {props.workerFallback && <p className="banner" role="status">Worker fallback: {props.workerFallback}</p>}
       <header className="pill" style={{ justifyContent: 'space-between', paddingInline: 12 }}>
         <Logo variant="mark" theme="light" className="logo-mark" />
         <strong>ESS</strong>

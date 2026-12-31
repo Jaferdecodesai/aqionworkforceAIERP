@@ -355,7 +355,7 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
   .kpi-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kpi-band .kpi { grid-template-columns: minmax(0, 1fr); }
   .kpi-band .spark { grid-column: 1 / -1; justify-self: start; width: 72px; }
-  .kpi-band .num { font-size: clamp(11px, 3.2vw, 22px); }
+  .kpi-band .num { font-size: clamp(13px, 3.2vw, 22px); }
 }
 @media (max-width: 360px) {
   .kpi-band { grid-template-columns: minmax(0, 1fr); }

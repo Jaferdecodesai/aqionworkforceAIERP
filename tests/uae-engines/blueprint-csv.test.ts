@@ -38,6 +38,8 @@ describe('csv importer', () => {
     const csv = [
       'English,Arabic,Trade,Nation,Basic',
       'Call 0501234567,عامل,Mason,IN,1600',
+      'Spaced 784 1990 1234567 1,عامل,Mason,IN,1600',
+      'Hyphen phone 050-123-4567,عامل,Mason,IN,1600',
       'Mail me@example.com,عامل,Mason,IN,1600',
       'ID 784-1990-1234567-1,عامل,Mason,IN,1600',
       'IBAN AE070331234567890123456,عامل,Mason,IN,1600',
@@ -48,6 +50,8 @@ describe('csv importer', () => {
       name_en: 'English', name_ar: 'Arabic', trade: 'Trade', nationality: 'Nation', basic_aed: 'Basic',
     }, [], 50_000)
     expect(result.rejected.map((row) => row.reason)).toEqual([
+      'Free-text field contains a phone number',
+      'Free-text field contains a Emirates ID',
       'Free-text field contains a phone number',
       'Free-text field contains a email',
       'Free-text field contains a Emirates ID',

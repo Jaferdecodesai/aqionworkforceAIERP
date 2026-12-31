@@ -167,9 +167,13 @@ describe('store access and ledger guards', () => {
     await expect(repo.decideEss({ role: 'Site Manager', userId: 'site', employeeId: null, siteId: 'SITE-01' }, 'ESS-OT-1042', 'Approved')).rejects.toThrow(/assigned site/)
     await expect(repo.decideEss({ role: 'Site Manager', userId: 'site', employeeId: null }, 'ESS-OT-1042', 'Approved')).rejects.toThrow(/no assigned site/)
     const hr = { role: 'HR Manager' as const, userId: 'hr', employeeId: null }
-    const revised = await repo.reviseCompensation(hr, 'EMP-1042', 'Supervisor', 200_000)
-    expect(revised.trade).toBe('Supervisor')
-    expect((await repo.getSnapshot()).audit.some((row) => row.action === 'employee.revise')).toBe(true)
+    const submitted = await repo.reviseCompensation(hr, 'EMP-1042', 'Supervisor', 200_000)
+    expect(submitted.trade).not.toBe('Supervisor')
+    const revision = (await repo.getSnapshot()).roleRevisions[0]!
+    expect(revision.status).toBe('Pending')
+    const approved = await repo.decideRoleRevision(hr, revision.id, 'Approved')
+    expect(approved.trade).toBe('Supervisor')
+    expect((await repo.getSnapshot()).audit.some((row) => row.action === 'employee.revise.decide')).toBe(true)
   })
 })
 

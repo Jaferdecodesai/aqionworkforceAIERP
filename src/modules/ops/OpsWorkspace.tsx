@@ -564,9 +564,9 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         )}
         {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementBlock snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} />}
         {rail === 'Re-Join' && <button className="cta" data-testid="rejoin" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>Execute Re-Join</button>}
-        {rail === 'Role Changes' && <RoleRevision employeeId={current?.id ?? 'EMP-1042'} actor={props.actor} repo={props.repo} act={act} />}
-        {rail === 'Import' && <p className="muted">Use the paste box or file upload in the evidence canvas. Rejected rows stay listed with the reason.</p>}
-        <div className="event"><strong>Approval Workflow</strong><p>State: {rail === 'Role Changes' ? 'Draft' : (current?.status ?? 'Open')}</p><p>Next: {allowedTargets(rail === 'Role Changes' ? 'role' : 'ess', rail === 'Role Changes' ? 'Draft' : 'Pending').join(', ') || 'None'}</p><p>Reason: {rail}</p></div>
+        {rail === 'Role Changes' && <RoleRevision employeeId={current?.id ?? 'EMP-1042'} snap={snap} actor={props.actor} repo={props.repo} act={act} />}
+        {rail === 'Import' && <PendingApprovals snap={snap} actor={props.actor} repo={props.repo} act={act} />}
+        <ApprovalPanel rail={rail} snap={snap} currentStatus={current?.status} />
       </>
     )
   }
@@ -671,9 +671,36 @@ function SettlementBlock({ snap, exitId, actor, repo, act }: { snap: SeedSnapsho
   )
 }
 
-function RoleRevision(props: { employeeId: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+function ApprovalPanel({ rail, snap, currentStatus }: { rail: string; snap: SeedSnapshot; currentStatus?: string }) {
+  const revision = snap.roleRevisions.at(-1)
+  const kind = rail === 'Role Changes' ? 'role' : 'ess'
+  const state = rail === 'Role Changes' ? (revision?.status ?? 'Pending') : (currentStatus ?? 'Pending')
+  return (
+    <div className="event">
+      <strong>Approval Workflow</strong>
+      <p>State: {rail === 'Role Changes' && revision?.status === 'Pending' ? 'Submitted' : state}</p>
+      <p>Next: {allowedTargets(kind, state).join(', ') || 'None'}</p>
+      <p>Reason: {rail}</p>
+    </div>
+  )
+}
+
+function PendingApprovals(props: { snap: SeedSnapshot; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+  const pending = props.snap.employees.filter((e) => e.status === 'Pending')
+  if (!pending.length) return <p className="muted">No imported employees are waiting for approval.</p>
+  return (
+    <div>
+      {pending.map((emp) => (
+        <button key={emp.id} className="secondary" data-testid={`approve-${emp.id}`} onClick={() => props.act(async () => { await props.repo.approvePendingEmployee(props.actor, emp.id) })}>Approve {emp.id}</button>
+      ))}
+    </div>
+  )
+}
+
+function RoleRevision(props: { employeeId: string; snap: SeedSnapshot; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
   const [trade, setTrade] = useState('Supervisor')
   const [salary, setSalary] = useState('2000')
+  const pending = props.snap.roleRevisions.find((row) => row.employee_id === props.employeeId && row.status === 'Pending')
   return (
     <div>
       <label>Role<input data-testid="revise-trade" value={trade} onChange={(e) => setTrade(e.target.value)} /></label>
@@ -681,9 +708,9 @@ function RoleRevision(props: { employeeId: string; actor: Actor; repo: Workforce
       <button className="cta" data-testid="revise-role" onClick={() => props.act(async () => {
         const aed = Number(salary)
         if (!Number.isInteger(aed) || aed <= 0) throw new Error('Basic salary must be a positive whole AED amount')
-        const fils = aed * 100
-        await props.repo.reviseCompensation(props.actor, props.employeeId, trade, fils)
-      })}>Approve role and salary revision</button>
+        await props.repo.reviseCompensation(props.actor, props.employeeId, trade, aed * 100)
+      })}>Submit role and salary revision</button>
+      {pending && <button className="secondary" data-testid="approve-role" onClick={() => props.act(async () => { await props.repo.decideRoleRevision(props.actor, pending.id, 'Approved') })}>Approve submitted revision</button>}
     </div>
   )
 }
@@ -692,7 +719,9 @@ function ImportPanel(props: { actor: Actor; repo: WorkforceStore; act: (fn: () =
   const [csv, setCsv] = useState('English,Arabic,Trade,Nation,Basic\n')
   const [mapping, setMapping] = useState<ColumnMapping>({ name_en: 'English', name_ar: 'Arabic', trade: 'Trade', nationality: 'Nation', basic_aed: 'Basic' })
   const [rejected, setRejected] = useState<{ line: number; reason: string }[]>([])
+  const [saved, setSaved] = useState(0)
   const headers = parseCsv(csv)[0] ?? []
+  const options = [...new Set([...headers, ...Object.values(mapping)])]
   let preview = 'Map each required field to a CSV header.'
   try {
     if (headers.length) {
@@ -714,7 +743,7 @@ function ImportPanel(props: { actor: Actor; repo: WorkforceStore; act: (fn: () =
       {(Object.keys(mapping) as (keyof ColumnMapping)[]).map((key) => (
         <label key={key}>{key}
           <select value={mapping[key]} onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}>
-            {headers.map((header) => <option key={header} value={header}>{header}</option>)}
+            {options.map((header) => <option key={header} value={header}>{header}</option>)}
           </select>
         </label>
       ))}
@@ -722,10 +751,9 @@ function ImportPanel(props: { actor: Actor; repo: WorkforceStore; act: (fn: () =
       <button className="cta" data-testid="import-csv" onClick={() => props.act(async () => {
         const result = await props.repo.importEmployees(props.actor, csv, mapping)
         setRejected(result.rejected)
-        if (result.rejected.length || result.duplicates.length) {
-          throw new Error(result.rejected.map((row) => `Line ${row.line}: ${row.reason}`).join(' · ') || `Duplicate rows: ${result.duplicates.join(', ')}`)
-        }
+        setSaved(result.accepted)
       })}>Import CSV</button>
+      {saved > 0 && <p data-testid="import-saved">{saved} employees saved as pending</p>}
       {rejected.length > 0 && (
         <ul data-testid="import-rejected">
           {rejected.map((row) => <li key={`${row.line}-${row.reason}`}>Line {row.line}: {row.reason}</li>)}

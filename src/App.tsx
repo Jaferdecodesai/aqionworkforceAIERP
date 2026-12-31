@@ -129,9 +129,9 @@ export function App() {
   if (!snap) return <main className="app" aria-busy="true"><p>Loading sample data…</p></main>
 
   if (route.tab === 'ESS' || persona.role === 'ESS Employee') {
-    return <EssApp snap={snap} repo={repo} locale={locale} setLocale={setLocale} onExit={() => { localStorage.setItem('aqion-persona', PERSONAS[0]!.label); setPersona(PERSONAS[0]!); go('/') }} refresh={refresh} />
+    return <EssApp snap={snap} repo={repo} locale={locale} setLocale={setLocale} onExit={() => { localStorage.setItem('aqion-persona', PERSONAS[0]!.label); setPersona(PERSONAS[0]!); go('/') }} refresh={refresh} workerFallback={repo.workerFallback} />
   }
-  if (route.tab === 'Kiosk') return <Kiosk />
+  if (route.tab === 'Kiosk') return <Kiosk workerFallback={repo.workerFallback} />
 
   const pendingTransfers = snap.transfers.filter((t) => t.status === 'Pending')
   const pendingCount = pendingApprovals(snap)
