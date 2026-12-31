@@ -6,6 +6,7 @@ import { formatAedCompact } from '../../engines/money'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
 import { formatCount } from '../../shell/format'
+import { download } from '../../shell/download'
 
 const Y_MIN = 2200
 const Y_MAX = 2500
@@ -22,6 +23,8 @@ export function OverviewPage(props: {
   active: number
   locale: 'en' | 'ar'
   onReview: () => void
+  onApprove: (id: string) => Promise<void>
+  onReject: () => void
 }) {
   const ar = props.locale === 'ar'
   const item = props.pending[props.deck % Math.max(props.pending.length, 1)]
@@ -53,10 +56,9 @@ export function OverviewPage(props: {
           <p className="eyebrow">{formatDubaiLong()} · {ar ? 'دبي' : 'Dubai'}</p>
           <h1>{ar ? 'نظرة عامة على القوى العاملة' : 'Workforce overview'}</h1>
         </div>
-        <button className="cta-dark" onClick={props.onReview}>{ar ? 'مراجعة القائمة ↗' : 'Review queue ↗'}</button>
       </div>
       <section className="bento">
-        <article className="hero hero-grid">
+        <article className="card hero-soft">
           <div className="hero-top">
             <div className="hero-copy">
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -68,41 +70,74 @@ export function OverviewPage(props: {
             </div>
             <div className="hero-tools">
               <button className="period-pill">{ar ? 'آخر 30 يوماً ▾' : 'Last 30 days ▾'}</button>
-              <button className="circle-btn" aria-label="Attendance period">◌</button>
+              <button
+                className="circle-btn circle-btn-soft"
+                aria-label="Export attendance"
+                onClick={() => {
+                  const csv = ['date,present', ...series.map((point) => `${point.date},${point.present}`)].join('\n')
+                  download(new TextEncoder().encode(csv), 'attendance-30d-SAMPLE.csv')
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10" /><path d="M8 10l4 4 4-4" /><path d="M5 19h14" /></svg>
+              </button>
             </div>
           </div>
-          <div className="bars" role="img" aria-label="30 day attendance">
-            {series.map((point, i) => {
-              const height = Math.max(8, Math.round(((point.present - Y_MIN) / (Y_MAX - Y_MIN)) * 100))
-              return (
-                <button
-                  key={point.date}
-                  type="button"
-                  className={`bar ${i === hover ? 'on' : ''}`}
-                  style={{ height: `${height}%` }}
-                  aria-label={`${formatCount(point.present)} present ${formatDubaiShort(point.date)}`}
-                  onClick={() => setHover(i)}
-                  onMouseEnter={() => setHover(i)}
-                />
-              )
-            })}
+          <div className="chart-wrap">
+            <div className="chart-scale" aria-hidden="true">
+              <span><bdi dir="ltr">{formatCount(Y_MAX)}</bdi></span>
+              <span><bdi dir="ltr">{formatCount(Math.min(...series.map((p) => p.present)))}</bdi>–<bdi dir="ltr">{formatCount(Math.max(...series.map((p) => p.present)))}</bdi></span>
+              <span><bdi dir="ltr">{formatCount(Y_MIN)}</bdi></span>
+            </div>
+            <div className="bars" role="img" aria-label="30 day attendance">
+              <span className="headcount-line" style={{ bottom: `${((2500 - Y_MIN) / (Y_MAX - Y_MIN)) * 100}%` }}><bdi dir="ltr">2,500</bdi></span>
+              {series.map((point, i) => {
+                const height = Math.max(8, Math.round(((point.present - Y_MIN) / (Y_MAX - Y_MIN)) * 100))
+                return (
+                  <button
+                    key={point.date}
+                    type="button"
+                    className={`bar ${i === hover ? 'on' : ''}`}
+                    style={{ height: `${height}%` }}
+                    aria-label={`${formatCount(point.present)} present ${formatDubaiShort(point.date)}`}
+                    onClick={() => setHover(i)}
+                    onMouseEnter={() => setHover(i)}
+                  />
+                )
+              })}
+            </div>
+            <div className="chart-ticks">
+              {[0, 9, 19, 29].map((i) => <span key={series[i]!.date}>{formatDubaiShort(series[i]!.date)}</span>)}
+            </div>
           </div>
           <div className="tooltip"><bdi dir="ltr">{formatCount(selected.present)}</bdi> present<br />{formatDubaiShort(selected.date)}</div>
         </article>
         <article className="hero hero-grid">
-          <div className="micro">{ar ? 'الموافقات المعلقة' : 'PENDING APPROVALS'}</div>
-          <div className="hero-num" data-testid="pending-count"><bdi dir="ltr">{props.pendingCount}</bdi> <span style={{ fontSize: 22, fontWeight: 400 }}>{ar ? 'معلق' : 'pending'}</span></div>
+          <div className="hero-top">
+            <div>
+              <div className="micro">{ar ? 'الموافقات المعلقة' : 'PENDING APPROVALS'}</div>
+              <div className="hero-num" data-testid="pending-count"><bdi dir="ltr">{props.pendingCount}</bdi> <span style={{ fontSize: 22, fontWeight: 400 }}>{ar ? 'معلق' : 'pending'}</span></div>
+            </div>
+            <button className="cta-dark" onClick={props.onReview}>{ar ? 'مراجعة القائمة ↗' : 'Review queue ↗'}</button>
+          </div>
           <div className="deck">
             <div className="deck-back" />
             <div className="deck-mid" />
             <div className="deck-front">
               <div className="card-top">
-                <strong>Camp Transfer · {item?.employee_id}</strong>
-                <span>›</span>
+                <strong>Camp Transfer · <bdi dir="ltr">{item?.employee_id}</bdi></strong>
               </div>
-              <div>Al Muhaisnah Camp A → Al Quoz Camp B</div>
-              <div>{emp?.name_en} · {emp?.trade}</div>
+              <div className="deck-route">
+                <span>Al Muhaisnah Camp A</span>
+                <span aria-hidden="true">→</span>
+                <span>Al Quoz Camp B</span>
+              </div>
+              <div className="deck-meta">{emp?.name_en} · {emp?.trade}</div>
               <div className="muted">Room 14B → Bed 3A · Site: Downtown</div>
+              <div className="deck-actions">
+                <button className="cta" disabled={!item || item.status !== 'Pending'} onClick={() => item && void props.onApprove(item.id)}>{ar ? 'اعتماد' : 'Approve'}</button>
+                <button className="secondary" onClick={props.onReject}>{ar ? 'رفض' : 'Reject'}</button>
+                <button className="secondary" onClick={props.onReview}>{ar ? 'فتح' : 'Open'}</button>
+              </div>
               <div className="pager">
                 <button aria-label="Previous approval" onClick={() => props.setDeck(Math.max(0, props.deck - 1))}>‹</button>
                 <bdi dir="ltr">{Math.min(props.deck + 1, Math.max(props.pendingCount, 1))} of {props.pendingCount}</bdi>

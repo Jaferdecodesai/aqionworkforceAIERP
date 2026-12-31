@@ -184,6 +184,8 @@ export function App() {
           active={activeWorkforce(snap.employees)}
           locale={locale}
           onReview={() => openTab('Camps')}
+          onApprove={async (id) => { await repo.approveTransfer(actor, id); await refresh() }}
+          onReject={() => openTab('Camps')}
         />
       )}
 
