@@ -8,6 +8,8 @@ import { Kpi } from '../../shell/Kpi'
 import { formatCount } from '../../shell/format'
 import { download } from '../../shell/download'
 import { t } from '../../shell/i18n'
+import { useMobileLayout } from '../../shell/useMobileLayout'
+import { MobileOverview } from './MobileOverview'
 
 const Y_MIN = 2200
 const Y_MAX = 2500
@@ -26,7 +28,9 @@ export function OverviewPage(props: {
   onReview: () => void
   onApprove: (id: string) => Promise<void>
   onReject: () => void
+  onOpen?: (id: string) => void
 }) {
+  const mobile = useMobileLayout()
   const locale = props.locale
   const item = props.pending[props.deck % Math.max(props.pending.length, 1)]
   const emp = props.snap.employees.find((e) => e.id === item?.employee_id)
@@ -49,6 +53,23 @@ export function OverviewPage(props: {
       return Math.round((prev + value + next) / 3)
     })
     : [props.vault.amountFils * 0.92, props.vault.amountFils * 0.96, props.vault.amountFils]
+
+  if (mobile) {
+    return (
+      <MobileOverview
+        snap={props.snap}
+        deck={props.deck}
+        setDeck={props.setDeck}
+        pending={props.pending}
+        pendingCount={props.pendingCount}
+        vault={props.vault}
+        ready={props.ready}
+        locale={props.locale}
+        onReview={props.onReview}
+        onOpen={props.onOpen ?? (() => props.onReview())}
+      />
+    )
+  }
 
   return (
     <main className="page">

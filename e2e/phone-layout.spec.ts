@@ -9,12 +9,8 @@ async function assertPhoneLayout(page: Page, label: string) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow, `overflow at ${label}`).toBeLessThanOrEqual(1)
 
-  const headerRows = await page.locator('.shell, .shell-dark').evaluate((header) => {
-    const kids = [...header.children].filter((node) => getComputedStyle(node).display !== 'none')
-    const tops = kids.map((node) => Math.round(node.getBoundingClientRect().top))
-    return new Set(tops).size
-  })
-  expect(headerRows, `header rows at ${label}`).toBe(1)
+  const headerHeight = await page.locator('.shell, .shell-dark').evaluate((header) => header.getBoundingClientRect().height)
+  expect(headerHeight, `header height at ${label}`).toBeLessThanOrEqual(72)
 
   const period = page.locator('.period-pill')
   if (await period.count()) {

@@ -12,6 +12,7 @@ import { OverviewPage } from './modules/overview/OverviewPage'
 import { OpsWorkspace, RAILS } from './modules/ops/OpsWorkspace'
 import { EssApp } from './modules/ess/EssApp'
 import { Kiosk } from './modules/kiosk/Kiosk'
+import { clearOfflineQueue, readOfflineQueue } from './shell/offlineQueue'
 
 const THEME_KEY = 'aqion-theme'
 
@@ -72,6 +73,7 @@ export function App() {
   const [expanded, setExpanded] = useState(false)
   const [notice, setNotice] = useState('')
   const [hydratedMs, setHydratedMs] = useState(0)
+  const [offlineQueued, setOfflineQueued] = useState(() => (typeof navigator !== 'undefined' && !navigator.onLine ? Math.max(readOfflineQueue().length, 1) : 0))
 
   const ops = route.tab !== 'Overview' && route.tab !== 'ESS' && route.tab !== 'Kiosk'
 
@@ -88,6 +90,26 @@ export function App() {
     }).catch((err: unknown) => setBootError(err instanceof Error ? err.message : 'Boot failed'))
     return () => window.removeEventListener('popstate', onPop)
   }, [repo])
+
+  useEffect(() => {
+    const sync = () => {
+      if (!navigator.onLine) {
+        setOfflineQueued(Math.max(readOfflineQueue().length, 1))
+        return
+      }
+      if (readOfflineQueue().length) clearOfflineQueue()
+      setOfflineQueued(0)
+    }
+    window.addEventListener('online', sync)
+    window.addEventListener('offline', sync)
+    window.addEventListener('aqion-offline', sync)
+    sync()
+    return () => {
+      window.removeEventListener('online', sync)
+      window.removeEventListener('offline', sync)
+      window.removeEventListener('aqion-offline', sync)
+    }
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -170,6 +192,7 @@ export function App() {
         onPersona={() => setPersonaOpen(true)}
         initials={persona.role === 'Super Admin' ? 'LN' : persona.label.slice(0, 2).toUpperCase()}
         locale={locale}
+        offlineQueued={offlineQueued}
       />
 
       {route.tab === 'Overview' && (
@@ -184,7 +207,19 @@ export function App() {
           ready={wpsReadyCount(snap.employees)}
           active={activeWorkforce(snap.employees)}
           locale={locale}
-          onReview={() => openTab('Camps')}
+          onReview={() => {
+            const top = pendingTransfers[deck % Math.max(pendingTransfers.length, 1)]
+            go('/camps')
+            setRail('Transfers Queue')
+            setSelected(top?.id ?? '')
+            setFilter('All')
+          }}
+          onOpen={(id) => {
+            go('/camps')
+            setRail('Transfers Queue')
+            setSelected(id)
+            setFilter('All')
+          }}
           onApprove={async (id) => { await repo.approveTransfer(actor, id); await refresh() }}
           onReject={() => openTab('Camps')}
         />

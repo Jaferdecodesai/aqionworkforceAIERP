@@ -24,9 +24,9 @@ import type { Tab } from '../../shell/FloatingCapsuleBar'
 export const RAILS: Record<Exclude<Tab, 'Overview'>, string[]> = {
   Workforce: ['Directory', 'Doc Expiries', 'Missing Docs', 'Role Changes', 'Import', 'Letters', 'Exit & Clearance', 'Final Settlement', 'Re-Join', 'HR Help Desk'],
   Camps: ['Camp & Bed Allocation', 'Headcount Reports', 'Site Manpower Quotas', 'Daily Work & Tasks', 'PDPL Geofence Evidence', 'Transfers Queue'],
-  Attendance: ['Daily Muster Roll', 'Individual Timesheets', 'OT & 144h Cap Monitor', 'Leave Management', 'Kiosk Mode Simulator', 'ESS Requests Queue'],
+  Attendance: ['Daily Muster Roll', 'Daily Site Report', 'Individual Timesheets', 'OT & 144h Cap Monitor', 'Leave Management', 'Kiosk Mode Simulator', 'ESS Requests Queue'],
   Payroll: ['Salary Time Cards', 'Components & Formulas', 'Allowances/Deductions & Advances', 'Monthly & Off-Cycle Runs', 'WPS .SIF Generator', 'Payslips & Reports'],
-  Finance: ['Chart of Accounts', 'Journal Entries', 'Payments & Receipts', 'Camp Petty Cash', 'Bank Reconciliation', 'AP/AR Aging', 'PDC Register', 'Financial Statements'],
+  Finance: ['Purchase Requisitions', 'Chart of Accounts', 'Journal Entries', 'Payments & Receipts', 'Camp Petty Cash', 'Bank Reconciliation', 'AP/AR Aging', 'PDC Register', 'Financial Statements'],
 }
 
 interface QueueItem { id: string; title: string; meta: string; detail: string; status: string; badge?: string }
@@ -137,7 +137,9 @@ export function OpsWorkspace(props: {
           <CanvasBody tab={props.tab} rail={props.rail} snap={props.snap} selected={current?.id ?? ''} filter={props.filter} setFilter={props.setFilter} onSelect={(id) => { props.setSelected(id); setPane('canvas') }} actor={props.actor} repo={props.repo} act={act} expanded={props.expanded} locale={locale} />
         </section>
         <aside className="inspector">
+          <div className="sheet-handle" aria-hidden="true" />
           <button type="button" className="mobile-back" onClick={() => setPane('canvas')}>{t(locale, '← Detail')}</button>
+          <button type="button" className="mobile-only chip" onClick={() => setPane('inspector')}>{t(locale, 'Inspect details ⌃')}</button>
           <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} selected={props.selected} setSelected={props.setSelected} actor={props.actor} repo={props.repo} act={act} locale={locale} />
         </aside>
       </div>
@@ -307,7 +309,7 @@ function buildQueue(tab: string, rail: string, snap: SeedSnapshot): QueueItem[] 
     if (rail === 'Transfers Queue') {
       return snap.transfers.map((t) => ({ id: t.id, title: `Transfer: ${t.employee_id}`, meta: snap.employees.find((e) => e.id === t.employee_id)?.name_en ?? t.employee_id, detail: `${campName(snap.camps, t.from_camp_id)} → ${campName(snap.camps, t.to_camp_id)}`, status: t.status === 'Pending' ? 'Review' : 'Verified' }))
     }
-    if (rail === 'Daily Work & Tasks') return snap.tasks.map((t) => ({ id: t.id, title: t.task_code, meta: siteName(snap.sites, t.site_id), detail: t.trade, status: 'Verified' }))
+    if (rail === 'Daily Work & Tasks') return snap.tasks.map((t) => ({ id: t.id, title: t.task_code, meta: siteName(snap.sites, t.site_id), detail: `${t.trade} · ${t.progress_pct >= 100 ? 'Finished' : t.progress_pct > 0 ? 'Assigned' : 'Pending'}`, status: t.progress_pct >= 100 ? 'Verified' : 'Review' }))
     if (rail === 'PDPL Geofence Evidence') return snap.pings.map((p) => ({ id: p.id, title: p.employee_id, meta: siteName(snap.sites, p.site_id), detail: `${p.distance_m} m`, status: p.status }))
     if (rail === 'Site Manpower Quotas') return snap.sites.map((s) => ({ id: s.id, title: s.name, meta: s.client_name, detail: `${snap.employees.filter((e) => e.site_id === s.id).length} assigned`, status: 'Verified' }))
     const camps = snap.camps.map((c) => ({
@@ -338,6 +340,7 @@ function buildQueue(tab: string, rail: string, snap: SeedSnapshot): QueueItem[] 
     return snap.ess.map((e) => essItem(snap, e.id))
   }
   if (tab === 'Finance') {
+    if (rail === 'Purchase Requisitions') return purchaseRows().map((row) => ({ id: row.id, title: row.title, meta: row.site, detail: row.amount, status: 'Review' }))
     if (rail === 'Journal Entries' || rail === 'Financial Statements' || rail === 'Chart of Accounts') return snap.journals.map((j) => ({ id: j.id, title: j.id, meta: j.memo, detail: formatDubaiShort(j.date), status: 'Verified' }))
     return snap.pdcs.map((p) => ({ id: p.id, title: p.id, meta: p.party, detail: `${p.state} · ${formatAed(p.amount_fils)}`, status: p.state === 'Bounced' ? 'Blocked' : p.state === 'Deposited' || p.state === 'Held' ? 'Review' : 'Verified' }))
   }
@@ -426,7 +429,14 @@ function CampsCanvas({ rail, snap, selected, locale }: { rail: string; snap: See
   }
   if (rail === 'Daily Work & Tasks') {
     if (!snap.tasks.length) return <p>{t(locale, 'No daily tasks for this date.')}</p>
-    return <table className="data-table"><thead><tr><th>{t(locale, 'Task')}</th><th>{t(locale, 'Site')}</th><th>{t(locale, 'Trade')}</th><th>{t(locale, 'Progress')}</th></tr></thead><tbody>{snap.tasks.map((task) => <tr key={task.id}><td>{task.task_code}</td><td>{siteName(snap.sites, task.site_id)}</td><td>{task.trade}</td><td className="num-cell">{task.progress_pct}%</td></tr>)}</tbody></table>
+    return (
+      <>
+        <div className="work-states">
+          {(['Assigned', 'Pending', 'Finished'] as const).map((state) => <button key={state} className="chip" type="button">{t(locale, state)}</button>)}
+        </div>
+        <table className="data-table"><thead><tr><th>{t(locale, 'Task')}</th><th>{t(locale, 'Site')}</th><th>{t(locale, 'Trade')}</th><th>{t(locale, 'Progress')}</th></tr></thead><tbody>{snap.tasks.map((task) => <tr key={task.id}><td>{task.task_code}</td><td>{siteName(snap.sites, task.site_id)}</td><td>{task.trade}</td><td className="num-cell">{task.progress_pct}%</td></tr>)}</tbody></table>
+      </>
+    )
   }
   if (rail === 'PDPL Geofence Evidence') {
     return <table className="data-table"><thead><tr><th>{t(locale, 'Ping')}</th><th>{t(locale, 'Worker')}</th><th>{t(locale, 'Site')}</th><th>{t(locale, 'Distance')}</th><th>{t(locale, 'Status')}</th></tr></thead><tbody>{snap.pings.map((p) => <tr key={p.id}><td className="ltr">{p.id}</td><td><bdi dir="ltr">{p.employee_id}</bdi></td><td>{siteName(snap.sites, p.site_id)}</td><td className="num-cell">{p.distance_m} m</td><td>{p.status}</td></tr>)}</tbody></table>
@@ -588,17 +598,19 @@ function Directory({ snap, selected, onSelect, expanded, locale }: { snap: SeedS
 }
 
 function AttendanceCanvas({ rail, snap, onSelect, locale }: { rail: string; snap: SeedSnapshot; onSelect: (id: string) => void; locale: 'en' | 'ar' }) {
-  if (rail === 'Daily Muster Roll') {
+    if (rail === 'Daily Muster Roll') {
     const rows = musterRoll(snap)
     const presentTotal = rows.reduce((sum, row) => sum + row.present, 0)
     const timesheetTotal = rows.reduce((sum, row) => sum + row.timesheets, 0)
     return (
       <>
         <p className="muted" data-testid="muster-total">Site present <bdi dir="ltr">{formatCount(presentTotal)}</bdi> · timesheets <bdi dir="ltr">{formatCount(timesheetTotal)}</bdi> · KPI <bdi dir="ltr">{formatCount(snap.attendancePresentToday)}</bdi></p>
+        <MusterActions locale={locale} />
         <div className="table-wrap"><table className="data-table"><thead><tr><th>{t(locale, 'Site')}</th><th>{t(locale, 'Present')}</th><th>{t(locale, 'Timesheets')}</th></tr></thead><tbody>{rows.map((row) => <tr key={row.site.id}><td>{row.site.name}</td><td className="num-cell"><bdi dir="ltr">{formatCount(row.present)}</bdi></td><td className="num-cell"><bdi dir="ltr">{formatCount(row.timesheets)}</bdi></td></tr>)}</tbody></table></div>
       </>
     )
   }
+  if (rail === 'Daily Site Report') return <DailySiteReport snap={snap} locale={locale} />
   if (rail === 'Individual Timesheets') {
     const rows = snap.timesheets.filter((t) => t.employee_id === 'EMP-1042')
     return <table className="data-table"><thead><tr><th>{t(locale, 'Date')}</th><th>{t(locale, 'Regular')}</th><th>{t(locale, 'Day OT')}</th><th>{t(locale, 'Night OT')}</th><th>{t(locale, 'Rest OT')}</th></tr></thead><tbody>{rows.map((t) => <tr key={t.id}><td><bdi dir="ltr">{formatDubaiShort(t.work_date)}</bdi></td><td className="num-cell">{t.reg_hrs}</td><td className="num-cell">{t.ot_day_hrs}</td><td className="num-cell">{t.ot_night_hrs}</td><td className="num-cell">{t.ot_rest_hrs}</td></tr>)}</tbody></table>
@@ -687,6 +699,9 @@ function PayrollTable({ lines, snap, expanded, locale, selected, onSelect }: { l
 function FinanceCanvas({ rail, snap, filter, setFilter, selected, onSelect, locale }: { rail: string; snap: SeedSnapshot; filter: string; setFilter: (v: string) => void; selected: string; onSelect: (id: string) => void; locale: 'en' | 'ar' }) {
   const tb = trialBalance(snap.journals.map((j) => ({ ...j, locked: true })))
   const journal = snap.journals.find((j) => j.id === selected)
+  if (rail === 'Purchase Requisitions') {
+    return <table className="data-table"><thead><tr><th>{t(locale, 'Request')}</th><th>{t(locale, 'Site')}</th><th>{t(locale, 'Amount')}</th><th>{t(locale, 'Status')}</th></tr></thead><tbody>{purchaseRows().map((row) => <tr key={row.id}><td>{row.title}</td><td>{row.site}</td><td className="num-cell"><bdi dir="ltr">{row.amount}</bdi></td><td>{t(locale, 'Review')}</td></tr>)}</tbody></table>
+  }
   if (rail === 'Chart of Accounts') {
     if (!tb.rows.length) return <p>{t(locale, 'No journal entries for this period.')}</p>
     return (
@@ -1124,6 +1139,8 @@ const RAIL_AR: Record<string, string> = {
   'PDPL Geofence Evidence': 'أدلة السياج',
   'Transfers Queue': 'طلبات النقل',
   'Daily Muster Roll': 'كشف الحضور',
+  'Daily Site Report': 'تقرير الموقع اليومي',
+  'Purchase Requisitions': 'طلبات الشراء',
   'Individual Timesheets': 'سجلات الوقت',
   'OT & 144h Cap Monitor': 'مراقبة الإضافي',
   'Leave Management': 'الإجازات',
@@ -1167,6 +1184,8 @@ const RAIL_PATHS: Record<string, string> = {
   'PDPL Geofence Evidence': 'M12 3l8 4v6c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V7z',
   'Transfers Queue': 'M7 7h10M13 4l4 3-4 3M17 17H7M11 14l-4 3 4 3',
   'Daily Muster Roll': 'M5 6h14v14H5zM5 10h14M9 14h2M13 14h2',
+  'Daily Site Report': 'M6 4h12v16H6zM9 8h6M9 12h6',
+  'Purchase Requisitions': 'M5 7h14v12H5zM8 7V5h8v2',
   'Individual Timesheets': 'M12 7v5l3 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z',
   'OT & 144h Cap Monitor': 'M12 4a8 8 0 1 0 8 8M12 8v4l3 2',
   'Leave Management': 'M7 4v3M17 4v3M5 8h14v12H5z',
@@ -1190,5 +1209,60 @@ const RAIL_PATHS: Record<string, string> = {
 
 function RailIcon({ name }: { name: string }) {
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={RAIL_PATHS[name] ?? RAIL_PATHS.Directory} /></svg>
+}
+
+function purchaseRows() {
+  return [
+    { id: 'PR-1001', title: 'Rebar bundle · urgent', site: 'Downtown Tower', amount: 'AED 48,200.00' },
+    { id: 'PR-1002', title: 'Scaffold couplers', site: 'Mussafah Yard', amount: 'AED 12,750.00' },
+    { id: 'PR-1003', title: 'Site diesel · 2,000 L', site: 'Dubai Marina MEP', amount: 'AED 6,400.00' },
+  ]
+}
+
+function MusterActions({ locale }: { locale: 'en' | 'ar' }) {
+  const [mark, setMark] = useState('Present')
+  return (
+    <div className="muster-actions">
+      {(['Present', 'Absent', 'Half-Day', 'OT'] as const).map((label) => (
+        <button key={label} type="button" className={`chip ${mark === label ? 'active' : ''}`} onClick={() => {
+          setMark(label)
+          if (!navigator.onLine) {
+            void import('../../shell/offlineQueue').then(({ enqueueOffline }) => {
+              enqueueOffline({ kind: 'muster', payload: { mark: label } })
+              window.dispatchEvent(new Event('aqion-offline'))
+            })
+          }
+        }}>{t(locale, label)}</button>
+      ))}
+    </div>
+  )
+}
+
+function DailySiteReport({ snap, locale }: { snap: SeedSnapshot; locale: 'en' | 'ar' }) {
+  const [note, setNote] = useState('Crew completed Level 12 MEP rough-in.')
+  const [saved, setSaved] = useState('')
+  return (
+    <form className="dsr-form" onSubmit={(e) => {
+      e.preventDefault()
+      if (!navigator.onLine) {
+        void import('../../shell/offlineQueue').then(({ enqueueOffline }) => {
+          enqueueOffline({ kind: 'dsr', payload: { note } })
+          window.dispatchEvent(new Event('aqion-offline'))
+          setSaved(t(locale, 'Queued offline'))
+        })
+        return
+      }
+      setSaved(t(locale, 'Saved'))
+    }}>
+      <label>{t(locale, 'Site')}
+        <select defaultValue={snap.sites[0]?.id}>{snap.sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}</select>
+      </label>
+      <label>{t(locale, 'Daily Site Report')}
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4} />
+      </label>
+      <button className="cta" type="submit">{t(locale, 'Submit DSR')}</button>
+      {saved && <p role="status">{saved}</p>}
+    </form>
+  )
 }
 
