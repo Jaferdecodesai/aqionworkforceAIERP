@@ -6,6 +6,7 @@ import { findTransition, bounceFeeJournal, assertNotSecurityDeposit, type PdcSta
 import { computePayrollBatch } from '../engines/payrollEngine'
 import { buildSifFiles, SIF_WATERMARK } from '../engines/wpsSifGenerator'
 import { assertCan, can, canReadEmployee, type Action } from '../rbac/can'
+import { guardTransition } from '../engines/blueprintEngine'
 import { toPayrollInputs, toSifLines } from './payrollInputs'
 import { buildSearchIndex, searchIndex, type SearchHit } from './searchIndex'
 import { generateSeed } from './seed2500'
@@ -34,6 +35,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   private snapshot: SeedSnapshot | null = null
   private index: SearchHit[] = []
   private persist: PersistPort | null
+  workerFallback: string | null = null
 
   constructor(persist: PersistPort | null = null) {
     this.persist = persist
@@ -62,7 +64,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       this.snapshot = loaded.snapshot
     } else {
       const generated = await runWorker<{ snapshot: SeedSnapshot }>(seedWorker, { seed: 20261231 })
-      this.snapshot = generated?.snapshot ?? generateSeed()
+      this.workerFallback = generated.fallbackReason
+      this.snapshot = generated.result?.snapshot ?? generateSeed()
       reseeded = true
       await this.commit()
     }
@@ -79,8 +82,10 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   async resetDemo(actor: Actor): Promise<SeedSnapshot> {
     this.guard(actor, 'demo.reset')
     if (!this.require().settings.sandbox) throw new Error('Demo reset is available only in sandbox mode')
-    this.snapshot = generateSeed()
-    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'demo.reset', entity: 'system', detail: 'Demo data reset' })
+    const generated = await runWorker<{ snapshot: SeedSnapshot }>(seedWorker, { seed: 20261231 })
+    this.workerFallback = generated.fallbackReason
+    this.snapshot = generated.result?.snapshot ?? generateSeed()
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'demo.reset', entity: 'system', detail: generated.usedWorker ? 'Demo data reset via seed worker' : `Demo data reset; ${generated.fallbackReason}` })
     await this.commit()
     return clone(this.snapshot)
   }
@@ -125,8 +130,17 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return clone(doc)
   }
 
+  private assertCampScope(actor: Actor, campId: string): void {
+    if (actor.role === 'Camp Supervisor' && actor.campId && actor.campId !== campId) throw new Error('Camp Supervisor is limited to the assigned camp')
+  }
+
+  private assertSiteScope(actor: Actor, siteId: string): void {
+    if (actor.role === 'Site Manager' && actor.siteId && actor.siteId !== siteId) throw new Error('Site Manager is limited to the assigned site')
+  }
+
   async assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void> {
     this.guard(actor, 'camps.supervise')
+    this.assertCampScope(actor, campId)
     const camp = this.require().camps.find((c) => c.id === campId)
     if (!camp) throw new Error('Camp not found')
     camp.supervisors_assigned = supervisors
@@ -139,6 +153,10 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const snap = this.require()
     const transfer = snap.transfers.find((t) => t.id === transferId)
     if (!transfer || transfer.status !== 'Pending') throw new Error('Transfer not pending')
+    const transferGate = guardTransition({ kind: 'transfer', state: transfer.status, openedAt: DEMO_NOW_ISO }, 'Approved', actor.role)
+    if (!transferGate.ok) throw new Error(transferGate.reason)
+    this.assertCampScope(actor, transfer.from_camp_id)
+    if (actor.role === 'Site Manager') this.assertSiteScope(actor, transfer.from_site_id ?? '')
     const emp = snap.employees.find((e) => e.id === transfer.employee_id)
     if (!emp) throw new Error('Employee missing')
     const fromRoom = snap.rooms.find((r) => r.id === emp.room_id)
@@ -182,6 +200,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (!req) throw new Error('Request not found')
     if (req.status !== 'Pending') throw new Error('Request is not pending')
     this.guard(actor, req.type === 'Leave' ? 'attendance.approve_leave' : 'attendance.approve_ot')
+    const essGate = guardTransition({ kind: req.type === 'Leave' ? 'leave' : 'overtime', state: req.status, openedAt: DEMO_NOW_ISO }, decision, actor.role)
+    if (!essGate.ok) throw new Error(essGate.reason)
     let sheet: Timesheet | null = null
     if (decision === 'Approved' && req.type === 'Overtime') {
       sheet = {
@@ -232,6 +252,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
 
   async addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet> {
     this.guard(actor, 'attendance.write')
+    this.assertSiteScope(actor, sheet.site_id)
     try {
       this.assertTimesheet(sheet)
     } catch (err) {
@@ -272,7 +293,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       gate,
       sifMeta: { employerId: '0000000445776', employerRouting: '033000001', fileDate: DEMO_TODAY, fileTime: '0930', salaryMonth: '122026', employerRef: 'SAMPLE-NOT-FOR-BANK' },
     })
-    const computed = workerResult?.lines ?? computePayrollBatch(inputs, gate)
+    this.workerFallback = workerResult.fallbackReason
+    const computed = workerResult.result?.lines ?? computePayrollBatch(inputs, gate)
     const lines = computed.map((line) => ({
       tenant_id: TENANT_ID,
       run_id: 'RUN-122026',
@@ -340,10 +362,11 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       gate: DEFAULT_WPS_GATE,
       sifMeta,
     })
-    const computed = workerResult?.lines ?? preview
+    this.workerFallback = workerResult.fallbackReason
+    const computed = workerResult.result?.lines ?? preview
     const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
     if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
-    const files = workerResult?.files?.length ? workerResult.files : buildSifFiles(toSifLines(snap.employees, computed), sifMeta)
+    const files = workerResult.result?.files?.length ? workerResult.result.files : buildSifFiles(toSifLines(snap.employees, computed), sifMeta)
     if (snap.payrollRuns[0]) snap.payrollRuns[0].sif_built = true
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.sif', entity: snap.payrollRuns[0]?.id ?? 'RUN-122026', detail: 'sif_built' })
     await this.commit()
@@ -491,6 +514,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const emp = this.require().employees.find((e) => e.id === exit.employee_id)
     if (emp && exit.kind !== 'Deceased') emp.status = 'Notice Period'
     if (emp && exit.kind === 'Deceased') emp.status = 'Deceased'
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'exit.clearance', entity: exitId, detail: dept })
     await this.commit()
     return clone(exit)
   }
@@ -527,7 +551,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   async rejoin(actor: Actor, employeeId: string, newJoinDate: string): Promise<Employee> {
     this.guard(actor, 'workforce.write')
     const emp = this.require().employees.find((e) => e.id === employeeId)
-    if (!emp || (emp.status !== 'Exited' && emp.status !== 'Deceased')) throw new Error('Only exited employees can re-join')
+    if (emp?.status === 'Deceased') throw new Error('Deceased employees cannot re-join')
+    if (!emp || emp.status !== 'Exited') throw new Error('Only exited employees can re-join')
     const openLoan = this.require().loans.some((l) => l.employee_id === employeeId && l.status === 'Open' && l.balance_fils > 0)
     if (openLoan) throw new Error('Re-join blocked: pending loan')
     const exit = this.require().exits.find((e) => e.employee_id === employeeId)
@@ -535,8 +560,45 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (newJoinDate.slice(0, 7) <= exit.exit_date.slice(0, 7)) throw new Error('New join date must be after the exit month')
     emp.status = 'Re-Joined'
     emp.join_date = newJoinDate
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.rejoin', entity: employeeId, detail: newJoinDate })
     await this.commit()
     return clone(emp)
+  }
+
+  async reviseCompensation(actor: Actor, employeeId: string, trade: string, basicFils: number): Promise<Employee> {
+    this.guard(actor, 'workforce.write')
+    if (!Number.isInteger(basicFils) || basicFils <= 0) throw new Error('Basic salary must be integer fils')
+    const emp = this.require().employees.find((e) => e.id === employeeId)
+    if (!emp) throw new Error('Employee not found')
+    const before = `${emp.trade}:${emp.basic_fils}`
+    emp.trade = trade
+    emp.basic_fils = basicFils
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.revise', entity: employeeId, detail: `${before} -> ${trade}:${basicFils}` })
+    await this.commit()
+    return clone(emp)
+  }
+
+  async importEmployees(actor: Actor, csv: string): Promise<{ accepted: number; duplicates: string[] }> {
+    this.guard(actor, 'workforce.write')
+    const { importEmployees } = await import('../engines/csvImporter')
+    const existing = this.require().employees
+    const result = importEmployees(csv, { name_en: 'English', name_ar: 'Arabic', trade: 'Trade', nationality: 'Nation', basic_aed: 'Basic' }, existing)
+    for (const row of result.accepted) {
+      const template = existing[0]!
+      existing.push({
+        ...template,
+        id: row.employee_id,
+        name_en: row.name_en,
+        name_ar: row.name_ar,
+        trade: row.trade,
+        nationality: row.nationality,
+        basic_fils: row.basic_fils,
+        status: 'Active',
+      })
+    }
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.import', entity: 'csv', detail: `${result.accepted.length} accepted` })
+    await this.commit()
+    return { accepted: result.accepted.length, duplicates: result.duplicates }
   }
 
   async purgeLocationPings(actor: Actor): Promise<number> {
@@ -548,7 +610,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return before - snap.pings.length
   }
 
-  async appendAudit(entry: Omit<AuditEntry, 'id' | 'tenant_id'>): Promise<void> {
+  private async appendAudit(entry: Omit<AuditEntry, 'id' | 'tenant_id'>): Promise<void> {
+    if (!entry.actor || !entry.action) throw new Error('Audit entry requires actor and action')
     const snap = this.require()
     snap.audit.push({ tenant_id: TENANT_ID, id: `AUD-${snap.audit.length + 1}`, ...entry })
   }

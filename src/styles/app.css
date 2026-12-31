@@ -100,7 +100,7 @@ a { color: inherit; }
 .dot.amber { background: #F59E0B; }
 .arabic-bubble { background: #252B41; border-radius: 12px; padding: 10px 12px; }
 .checkline { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
-.dev-panel { position: fixed; left: 12px; bottom: 12px; background: #0B101A; color: #fff; border-radius: 12px; padding: 8px 10px; font-size: 12px; z-index: 30; }
+.dev-panel { position: fixed; inset-inline-start: 12px; bottom: 12px; background: #0B101A; color: #fff; border-radius: 12px; padding: 8px 10px; font-size: 12px; z-index: 30; }
 .rail svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; }
 .logo-mark { width: 36px; height: 36px; display: inline-flex; }
 .logo-mark svg { width: 36px; height: 36px; }
@@ -216,7 +216,7 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
 .stem { width: 4px; border-radius: 99px; background: rgba(255,255,255,0.75); }
 .stem.active { background: #fff; }
 .tooltip {
-  position: absolute; right: 28px; bottom: 78px;
+  position: absolute; inset-inline-end: 28px; bottom: 78px;
   background: #fff; color: #0E1421; border-radius: 14px; padding: 8px 10px; font-size: 12px;
 }
 .deck { position: relative; margin-top: 18px; min-height: 150px; }
@@ -283,7 +283,7 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
 }
 .event { border: 1px solid var(--aq-border); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
 .event.alert { border-color: #F59E0B; }
-.arabic { direction: rtl; text-align: right; font-size: 16px; line-height: 1.55; font-family: var(--aq-font-ar); }
+.arabic { direction: rtl; text-align: start; font-size: 16px; line-height: 1.55; font-family: var(--aq-font-ar); }
 .gloss { color: var(--aq-ink-secondary); font-size: 13px; margin-top: 6px; }
 .cta {
   width: 100%; min-height: 44px; border: 0; border-radius: 10px;

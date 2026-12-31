@@ -16,7 +16,7 @@ import { download } from '../../shell/download'
 import type { Tab } from '../../shell/FloatingCapsuleBar'
 
 export const RAILS: Record<Exclude<Tab, 'Overview'>, string[]> = {
-  Workforce: ['Directory', 'Doc Expiries', 'Missing Docs', 'Role Changes', 'Letters', 'Exit & Clearance', 'Final Settlement', 'Re-Join', 'HR Help Desk'],
+  Workforce: ['Directory', 'Doc Expiries', 'Missing Docs', 'Role Changes', 'Import', 'Letters', 'Exit & Clearance', 'Final Settlement', 'Re-Join', 'HR Help Desk'],
   Camps: ['Camp & Bed Allocation', 'Headcount Reports', 'Site Manpower Quotas', 'Daily Work & Tasks', 'PDPL Geofence Evidence', 'Transfers Queue'],
   Attendance: ['Daily Muster Roll', 'Individual Timesheets', 'OT & 144h Cap Monitor', 'Leave Management', 'Kiosk Mode Simulator', 'ESS Requests Queue'],
   Payroll: ['Salary Time Cards', 'Components & Formulas', 'Allowances/Deductions & Advances', 'Monthly & Off-Cycle Runs', 'WPS .SIF Generator', 'Payslips & Reports'],
@@ -286,11 +286,14 @@ function WorkforceCanvas({ rail, snap, selected, onSelect }: { rail: string; sna
       <>
         <EmployeeHeader emp={emp} snap={snap} />
         {rail === 'Letters' && <p>Warning and appreciation letters are generated from the selected employee record. Arabic copy pending native review.</p>}
-        {rail === 'Role Changes' && <p>Role and salary revisions stay on the approval workflow until HR confirms the new trade and basic wage.</p>}
+        {rail === 'Role Changes' && <p>Role and salary revisions stay on the Approval Workflow until HR confirms the new trade and basic wage.</p>}
         {rail === 'Re-Join' && <p>Re-join is available after exit. A deceased record cannot re-join.</p>}
         <Directory snap={snap} selected={emp.id} onSelect={onSelect} />
       </>
     )
+  }
+  if (rail === 'Import') {
+    return <p>Paste a CSV with English, Arabic, Trade, Nation, and Basic columns. Import checks duplicates and assigns the next EMP rule-code.</p>
   }
   if (rail === 'Doc Expiries') {
     return <ExpiryBoard snap={snap} selected={selected} onSelect={onSelect} />
@@ -559,7 +562,17 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         )}
         {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementBlock snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} />}
         {rail === 'Re-Join' && <button className="cta" data-testid="rejoin" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>Execute Re-Join</button>}
-        <div className="event"><strong>Audit Trail</strong><p>Initiated by: HR Manager</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {rail}</p></div>
+        {rail === 'Role Changes' && (
+          <button className="cta" data-testid="revise-role" onClick={() => act(async () => { await props.repo.reviseCompensation(props.actor, current?.id ?? 'EMP-1042', 'Supervisor', 200_000) })}>Approve role and salary revision</button>
+        )}
+        {rail === 'Import' && (
+          <button className="cta" data-testid="import-csv" onClick={() => act(async () => {
+            const csv = 'English,Arabic,Trade,Nation,Basic\nImported Worker,عامل مستورد,Mason,IN,1600'
+            const result = await props.repo.importEmployees(props.actor, csv)
+            if (result.duplicates.length) throw new Error(`Duplicate rows: ${result.duplicates.join(', ')}`)
+          })}>Import CSV</button>
+        )}
+        <div className="event"><strong>Approval Workflow</strong><p>Initiated by: HR Manager</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {rail}</p></div>
       </>
     )
   }

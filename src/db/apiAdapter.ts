@@ -16,6 +16,8 @@ export class ApiAdapter implements IAqionWorkforceRepo {
   getEmployee(actor: Actor, id: string): Promise<Employee | undefined> { void actor; void id; return this.unsupported() }
   listEmployees(actor: Actor): Promise<Employee[]> { void actor; return this.unsupported() }
   upsertEmployee(actor: Actor, employee: Employee): Promise<Employee> { void actor; void employee; return this.unsupported() }
+  reviseCompensation(actor: Actor, employeeId: string, trade: string, basicFils: number): Promise<Employee> { void actor; void employeeId; void trade; void basicFils; return this.unsupported() }
+  importEmployees(actor: Actor, csv: string): Promise<{ accepted: number; duplicates: string[] }> { void actor; void csv; return this.unsupported() }
   renewDocument(actor: Actor, documentId: string, expiryDate: string): Promise<EmployeeDocument> { void actor; void documentId; void expiryDate; return this.unsupported() }
   assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void> { void actor; void campId; void supervisors; return this.unsupported() }
   approveTransfer(actor: Actor, transferId: string): Promise<Transfer> { void actor; void transferId; return this.unsupported() }
@@ -36,7 +38,6 @@ export class ApiAdapter implements IAqionWorkforceRepo {
   settleExit(actor: Actor, exitId: string): Promise<ExitCase> { void actor; void exitId; return this.unsupported() }
   rejoin(actor: Actor, employeeId: string, newJoinDate: string): Promise<Employee> { void actor; void employeeId; void newJoinDate; return this.unsupported() }
   purgeLocationPings(actor: Actor): Promise<number> { void actor; return this.unsupported() }
-  appendAudit(): Promise<void> { return this.unsupported() }
   updateSettings(actor: Actor, patch: Partial<Settings>): Promise<Settings> { void actor; void patch; return this.unsupported() }
   search(query: string): Promise<{ id: string; label: string; route: string }[]> { void query; return this.unsupported() }
 }

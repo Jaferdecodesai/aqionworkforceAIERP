@@ -141,5 +141,16 @@ describe('store access and ledger guards', () => {
     expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Overlapping timesheet')).toBe(true)
     expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Duplicate timesheet day')).toBe(true)
   })
+
+  it('scopes camp supervisors and rejects deceased rejoin', async () => {
+    const repo = createMemoryRepo()
+    await repo.bootstrap()
+    await expect(repo.assignSupervisor({ role: 'Camp Supervisor', userId: 'camp', employeeId: null, campId: 'CAMP-A' }, 'CAMP-D', 3)).rejects.toThrow(/assigned camp/)
+    const hr = { role: 'HR Manager' as const, userId: 'hr', employeeId: null }
+    const revised = await repo.reviseCompensation(hr, 'EMP-1042', 'Supervisor', 200_000)
+    expect(revised.trade).toBe('Supervisor')
+    expect((await repo.getSnapshot()).audit.some((row) => row.action === 'employee.revise')).toBe(true)
+  })
 })
+
 

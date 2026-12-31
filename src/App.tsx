@@ -122,7 +122,8 @@ export function App() {
     setFilter('All')
   }
 
-  const actor: Actor = { role: persona.role, userId: persona.role, employeeId: persona.employeeId }
+  const seat = snap?.users.find((user) => user.role === persona.role)
+  const actor: Actor = { role: persona.role, userId: persona.role, employeeId: persona.employeeId, campId: seat?.camp_id ?? null, siteId: seat?.site_id ?? null }
 
   if (bootError) return <main className="app"><p>Error: {bootError}</p></main>
   if (!snap) return <main className="app" aria-busy="true"><p>Loading sample data…</p></main>

@@ -1,6 +1,6 @@
 import type { Role } from '../rbac/can'
 import type {
-  AuditEntry, Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord,
+  Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord,
   PayrollLine, PayrollRun, SeedSnapshot, Settings, Timesheet, Transfer,
 } from './schema'
 import type { PdcState } from '../engines/pdcAccounting'
@@ -9,6 +9,8 @@ export interface Actor {
   role: Role
   userId: string
   employeeId: string | null
+  campId?: string | null
+  siteId?: string | null
 }
 
 export interface IAqionWorkforceRepo {
@@ -18,6 +20,8 @@ export interface IAqionWorkforceRepo {
   getEmployee(actor: Actor, id: string): Promise<Employee | undefined>
   listEmployees(actor: Actor): Promise<Employee[]>
   upsertEmployee(actor: Actor, employee: Employee): Promise<Employee>
+  reviseCompensation(actor: Actor, employeeId: string, trade: string, basicFils: number): Promise<Employee>
+  importEmployees(actor: Actor, csv: string): Promise<{ accepted: number; duplicates: string[] }>
   renewDocument(actor: Actor, documentId: string, expiryDate: string): Promise<EmployeeDocument>
   assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void>
   approveTransfer(actor: Actor, transferId: string): Promise<Transfer>
@@ -38,7 +42,6 @@ export interface IAqionWorkforceRepo {
   settleExit(actor: Actor, exitId: string): Promise<ExitCase>
   rejoin(actor: Actor, employeeId: string, newJoinDate: string): Promise<Employee>
   purgeLocationPings(actor: Actor): Promise<number>
-  appendAudit(entry: Omit<AuditEntry, 'id' | 'tenant_id'>): Promise<void>
   updateSettings(actor: Actor, patch: Partial<Settings>): Promise<Settings>
   search(query: string): Promise<{ id: string; label: string; route: string }[]>
 }

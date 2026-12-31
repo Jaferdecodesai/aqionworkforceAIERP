@@ -1,3 +1,9 @@
+export interface WorkerOutcome<T> {
+  result: T | null
+  usedWorker: boolean
+  fallbackReason: string | null
+}
+
 export function seedWorker(): Worker {
   return new Worker(new URL('./seed.worker.ts', import.meta.url), { type: 'module' })
 }
@@ -6,10 +12,14 @@ export function payrollWorker(): Worker {
   return new Worker(new URL('./payroll.worker.ts', import.meta.url), { type: 'module' })
 }
 
-export async function runWorker<T>(create: () => Worker, payload: unknown): Promise<T | null> {
-  if (typeof Worker === 'undefined') return null
+export async function runWorker<T>(create: () => Worker, payload: unknown): Promise<WorkerOutcome<T>> {
+  if (typeof Worker === 'undefined') {
+    const fallbackReason = 'Worker API unavailable; calculation stayed off the worker path'
+    console.warn(fallbackReason)
+    return { result: null, usedWorker: false, fallbackReason }
+  }
   try {
-    return await new Promise<T>((resolve, reject) => {
+    const result = await new Promise<T>((resolve, reject) => {
       const worker = create()
       const timer = setTimeout(() => {
         worker.terminate()
@@ -27,7 +37,10 @@ export async function runWorker<T>(create: () => Worker, payload: unknown): Prom
       }
       worker.postMessage(payload)
     })
-  } catch {
-    return null
+    return { result, usedWorker: true, fallbackReason: null }
+  } catch (err) {
+    const fallbackReason = err instanceof Error ? err.message : 'Worker failed'
+    console.warn(`Worker fallback: ${fallbackReason}`)
+    return { result: null, usedWorker: false, fallbackReason }
   }
 }
