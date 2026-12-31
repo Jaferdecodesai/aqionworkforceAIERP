@@ -3,8 +3,8 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { join, relative } from 'node:path'
 import { execSync } from 'node:child_process'
 
-const dist = '/workspace/dist'
-const outDir = '/cursor/stores/self/deploy'
+const dist = process.env.DIST_DIR ?? process.argv[2] ?? '/workspace/dist'
+const outDir = process.env.DEPLOY_DIR ?? process.argv[3] ?? '/cursor/stores/self/deploy'
 mkdirSync(outDir, { recursive: true })
 
 const types = {

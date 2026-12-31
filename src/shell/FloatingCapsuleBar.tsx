@@ -1,0 +1,44 @@
+import { Logo } from '../brand/Logo'
+
+const TABS = ['Overview', 'Workforce', 'Camps', 'Attendance', 'Payroll', 'Finance'] as const
+export type Tab = (typeof TABS)[number]
+
+export function FloatingCapsuleBar(props: {
+  theme: 'light' | 'obsidian'
+  dark: boolean
+  tab: Tab
+  onTab: (tab: Tab) => void
+  onSearch: () => void
+  onTheme: () => void
+  onLocale: () => void
+  onPersona: () => void
+  initials: string
+}) {
+  const inner = (
+    <>
+      <div className="pill brand-pill">
+        <Logo variant="lockup" theme={props.theme} className="logo-lockup" />
+        <Logo variant="mark" theme={props.theme} className="logo-mark" />
+        <button className="search-pill" onClick={props.onSearch}>
+          <span aria-hidden="true">⌕</span>
+          <span className="label">{props.dark ? 'Search workforce, camps, tasks…' : 'Search staff, camps, PDCs'}</span>
+          <span className="kbd">⌘K</span>
+        </button>
+      </div>
+      <nav className="pill tabs" aria-label="Primary">
+        {TABS.map((tab) => (
+          <button key={tab} className={`tab ${props.tab === tab ? 'active' : ''}`} onClick={() => props.onTab(tab)}>{tab}</button>
+        ))}
+      </nav>
+      <div className="pill utils">
+        <span className="sandbox"><i /> Demo Sandbox · Sample data</span>
+        <button className="icon-btn" aria-label="Toggle theme" onClick={props.onTheme}>{props.theme === 'light' ? '◐' : '☀'}</button>
+        <button className="icon-btn" aria-label="Toggle Arabic" onClick={props.onLocale}>ع</button>
+        <button className="avatar" aria-label="Open demo persona switcher" onClick={props.onPersona}>{props.initials}</button>
+      </div>
+    </>
+  )
+  return <header className={props.dark ? 'shell-dark' : 'shell'}>{inner}</header>
+}
+
+export { TABS }

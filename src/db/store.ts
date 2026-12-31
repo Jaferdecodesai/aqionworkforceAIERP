@@ -9,6 +9,10 @@ import { assertCan, can, canReadEmployee, type Action } from '../rbac/can'
 import { toPayrollInputs, toSifLines } from './payrollInputs'
 import { buildSearchIndex, searchIndex, type SearchHit } from './searchIndex'
 import { generateSeed } from './seed2500'
+import { payrollWorker, runWorker, seedWorker } from '../workers/runWorker'
+import type { PayrollLineResult } from '../engines/payrollEngine'
+import type { SifFile } from '../engines/wpsSifGenerator'
+import { DEFAULT_WPS_GATE } from '../config/wpsGateConfig'
 import type { Actor, IAqionWorkforceRepo } from './repository'
 import type {
   AuditEntry, Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord,
@@ -57,7 +61,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (loaded && loaded.version === SEED_VERSION) {
       this.snapshot = loaded.snapshot
     } else {
-      this.snapshot = generateSeed()
+      const generated = await runWorker<{ snapshot: SeedSnapshot }>(seedWorker, { seed: 20261231 })
+      this.snapshot = generated?.snapshot ?? generateSeed()
       reseeded = true
       await this.commit()
     }
@@ -234,13 +239,20 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const started = performance.now()
     const snap = this.require()
     const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
-    const computed = computePayrollBatch(inputs, {
+    const gate = {
       floorBps: snap.settings.wps_floor_bps,
       denominator: snap.settings.wps_denominator,
       behaviour: snap.settings.wps_behaviour,
-      status: 'UNVERIFIED',
+      status: 'UNVERIFIED' as const,
       formulaLabel: '',
+    }
+    const workerResult = await runWorker<{ lines: PayrollLineResult[] }>(payrollWorker, {
+      employees: inputs,
+      sifLines: [],
+      gate,
+      sifMeta: { employerId: '0000000445776', employerRouting: '033000001', fileDate: DEMO_TODAY, fileTime: '0930', salaryMonth: '122026', employerRef: 'SAMPLE-NOT-FOR-BANK' },
     })
+    const computed = workerResult?.lines ?? computePayrollBatch(inputs, gate)
     const lines = computed.map((line) => ({
       tenant_id: TENANT_ID,
       run_id: 'RUN-122026',
@@ -293,17 +305,25 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const started = performance.now()
     const snap = this.require()
     const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
-    const computed = computePayrollBatch(inputs)
-    const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
-    if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
-    const files = buildSifFiles(toSifLines(snap.employees, computed), {
+    const sifMeta = {
       employerId: '0000000445776',
       employerRouting: '033000001',
       fileDate: DEMO_TODAY,
       fileTime: '0930',
       salaryMonth: '122026',
       employerRef: 'SAMPLE-NOT-FOR-BANK',
+    }
+    const preview = computePayrollBatch(inputs)
+    const workerResult = await runWorker<{ lines: PayrollLineResult[]; files: SifFile[] }>(payrollWorker, {
+      employees: inputs,
+      sifLines: toSifLines(snap.employees, preview),
+      gate: DEFAULT_WPS_GATE,
+      sifMeta,
     })
+    const computed = workerResult?.lines ?? preview
+    const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
+    if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
+    const files = workerResult?.files?.length ? workerResult.files : buildSifFiles(toSifLines(snap.employees, computed), sifMeta)
     if (snap.payrollRuns[0]) snap.payrollRuns[0].sif_built = true
     return {
       files: files.map((f) => ({ filename: f.filename, content: f.content, watermark: SIF_WATERMARK })),

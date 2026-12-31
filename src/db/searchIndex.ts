@@ -34,7 +34,7 @@ export function searchIndex(index: SearchHit[], query: string, limit = 12): Sear
   if (!q) return []
   const out: SearchHit[] = []
   for (const hit of index) {
-    if (hit.keys.some((k) => k.includes(q))) {
+    if (hit.keys.some((k) => k.startsWith(q) || k.split(/\s+/).some((part) => part.startsWith(q)))) {
       out.push(hit)
       if (out.length >= limit) break
     }

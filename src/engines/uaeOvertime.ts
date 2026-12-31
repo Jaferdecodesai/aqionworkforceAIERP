@@ -16,18 +16,22 @@ export interface OvertimeResult {
   totalOtFils: Fils
 }
 
-/** Hourly basic = B / 240, computed in fils with half-up rounding at the end of each bucket. */
-export function hourlyBasicRate(basicFils: Fils): number {
-  return basicFils / RULE.hoursDivisor
+/** Hourly basic in fils, rounded half away from zero. Pay uses integer fils throughout. */
+export function hourlyBasicRate(basicFils: Fils): Fils {
+  return roundFils((basicFils * 100) / RULE.hoursDivisor) / 100
+}
+
+function otPayFils(hours: number, numerator: number, basicFils: Fils): Fils {
+  const hourHundredths = Math.round(hours * 100)
+  return roundFils((hourHundredths * numerator * basicFils) / (100 * 100 * RULE.hoursDivisor))
 }
 
 export function computeOvertime(input: OvertimeInput): OvertimeResult {
-  const hourly = hourlyBasicRate(input.basicFils)
-  const dayPayFils = roundFils(input.dayHours * (RULE.dayOtNumerator / 100) * hourly)
-  const nightPayFils = roundFils(input.nightHours * (RULE.nightOtNumerator / 100) * hourly)
-  const restPayFils = roundFils(input.restHours * (RULE.restOtNumerator / 100) * hourly)
+  const dayPayFils = otPayFils(input.dayHours, RULE.dayOtNumerator, input.basicFils)
+  const nightPayFils = otPayFils(input.nightHours, RULE.nightOtNumerator, input.basicFils)
+  const restPayFils = otPayFils(input.restHours, RULE.restOtNumerator, input.basicFils)
   return {
-    hourlyBasicFils: hourly,
+    hourlyBasicFils: hourlyBasicRate(input.basicFils),
     dayPayFils,
     nightPayFils,
     restPayFils,

@@ -129,7 +129,7 @@ export function buildSifFiles(
 
     const content = `${rows.join('\r\n')}\r\n`
     files.push({
-      filename: `${opts.employerId.padStart(13, '0')}${yymmdd}${hhmmss}-${bankCode}.SIF`,
+      filename: `${establishmentId!.padStart(13, '0')}${yymmdd}${hhmmss}-${bankCode}-SAMPLE.SIF`,
       establishmentId: establishmentId!,
       bankCode: bankCode!,
       content,
@@ -141,8 +141,18 @@ export function buildSifFiles(
   return files
 }
 
+function filsFromAedField(value: string): number {
+  const negative = value.startsWith('-')
+  const [whole, frac] = (negative ? value.slice(1) : value).split('.')
+  if (!whole || !/^\d+$/.test(whole) || frac == null || !/^\d{2}$/.test(frac)) throw new Error(`SIF amount must be AED with 2 decimals: ${value}`)
+  const fils = Number(whole) * 100 + Number(frac)
+  if (!Number.isInteger(fils)) throw new Error('SIF amount is not integer fils')
+  return negative ? -fils : fils
+}
+
 export function validateSif(content: string): { edrCount: number; totalFils: number; scrCount: number; scrTotalFils: number } {
   if (!content.endsWith('\r\n')) throw new Error('SIF must use CRLF')
+  if (content.includes('SAMPLE - not for bank submission')) throw new Error('Watermark must stay out of the SIF body')
   const rows = content.trimEnd().split('\r\n')
   let edrCount = 0
   let totalFils = 0
@@ -153,10 +163,10 @@ export function validateSif(content: string): { edrCount: number; totalFils: num
     if (cols.length !== 10) throw new Error(`expected 10 fields: ${row}`)
     if (cols[0] === 'EDR') {
       edrCount += 1
-      totalFils += Math.round(Number(cols[7]) * 100) + Math.round(Number(cols[8]) * 100)
+      totalFils += filsFromAedField(cols[7]!) + filsFromAedField(cols[8]!)
     } else if (cols[0] === 'SCR') {
       scrCount = Number(cols[6])
-      scrTotalFils = Math.round(Number(cols[7]) * 100)
+      scrTotalFils = filsFromAedField(cols[7]!)
     }
   }
   if (scrCount !== edrCount) throw new Error('SCR count mismatch')

@@ -28,6 +28,16 @@ export function addMonths(iso: string, months: number): string {
   return date.toISOString().slice(0, 10)
 }
 
+export function formatDubaiShort(isoDate = DEMO_TODAY): string {
+  const date = new Date(`${isoDate}T12:00:00+04:00`)
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: DEMO_TIMEZONE,
+  }).format(date)
+}
+
 export function formatDubaiLong(isoDate = DEMO_TODAY): string {
   const date = new Date(`${isoDate}T12:00:00+04:00`)
   return new Intl.DateTimeFormat('en-GB', {
