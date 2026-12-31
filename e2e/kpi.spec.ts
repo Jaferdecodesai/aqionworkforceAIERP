@@ -38,7 +38,7 @@ for (const width of [320, 375, 390]) {
     test(`KPI values stay on one line at ${width} ${dir}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 })
       await page.goto(`${base}/workforce`)
-      await expect(page.getByText('Demo Sandbox · Sample data')).toBeVisible({ timeout: 20000 })
+      await expect(page.locator('.sandbox')).toBeVisible({ timeout: 20000 })
       for (const tab of tabs) {
         await openOps(page, tab, dir)
         await assertOneLineKpis(page)
@@ -46,10 +46,11 @@ for (const width of [320, 375, 390]) {
 
       await openOps(page, '/payroll', dir)
       await persona(page, 'Payroll Officer')
-      const decision = page.getByRole('button', { name: 'Decision', exact: true })
+      const decision = page.getByRole('button', { name: /^(Decision|القرار)$/ })
       if (await decision.isVisible()) await decision.click()
+      await page.getByTestId('clear-payroll').click()
       await page.getByTestId('lock-cards').click()
-      await expect(page.getByTestId('lock-cards')).toContainText('Time cards locked')
+      await expect(page.getByTestId('lock-cards')).toContainText(/Time cards locked|بطاقات الوقت مقفلة/)
       await page.getByTestId('run-payroll').click()
       await expect(page.locator('.kpi').filter({ hasText: /Net payroll|صافي/ })).not.toContainText('—')
       await assertOneLineKpis(page)
