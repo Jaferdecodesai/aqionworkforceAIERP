@@ -208,17 +208,22 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return clone(req)
   }
 
+  private sheetRange(sheet: Timesheet): { start: number; end: number } {
+    const start = sheet.start_min ?? 8 * 60
+    const hours = sheet.reg_hrs + sheet.ot_day_hrs + sheet.ot_night_hrs + sheet.ot_rest_hrs
+    return { start, end: sheet.end_min ?? start + Math.round(hours * 60) }
+  }
+
   private assertTimesheet(sheet: Timesheet): void {
     const dayOt = sheet.ot_day_hrs + sheet.ot_night_hrs + sheet.ot_rest_hrs
     if (dayOt > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
+    const range = this.sheetRange(sheet)
     const sameDay = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id && t.work_date === sheet.work_date)
-    if (sameDay.length) throw new Error('Duplicate timesheet day')
-    const start = 8 * 60
-    const end = start + Math.round((sheet.reg_hrs + dayOt) * 60)
     for (const other of sameDay) {
-      const otherEnd = 8 * 60 + Math.round((other.reg_hrs + other.ot_day_hrs + other.ot_night_hrs + other.ot_rest_hrs) * 60)
-      if (rangesOverlap(start, end, 8 * 60, otherEnd)) throw new Error('Overlapping timesheet')
+      const otherRange = this.sheetRange(other)
+      if (rangesOverlap(range.start, range.end, otherRange.start, otherRange.end)) throw new Error('Overlapping timesheet')
     }
+    if (sameDay.length) throw new Error('Duplicate timesheet day')
     const existing = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id)
     if (breachesRollingCap([...existing, sheet].map((t) => ({ workDate: t.work_date, regHrs: t.reg_hrs, otDayHrs: t.ot_day_hrs, otNightHrs: t.ot_night_hrs, otRestHrs: t.ot_rest_hrs })), sheet.work_date)) {
       throw new Error('Rolling 144h cap exceeded')
@@ -227,7 +232,14 @@ export class WorkforceStore implements IAqionWorkforceRepo {
 
   async addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet> {
     this.guard(actor, 'attendance.write')
-    this.assertTimesheet(sheet)
+    try {
+      this.assertTimesheet(sheet)
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'Timesheet rejected'
+      await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'timesheet.reject', entity: sheet.id, detail: reason })
+      await this.commit()
+      throw err
+    }
     this.require().timesheets.push(sheet)
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'timesheet.add', entity: sheet.id, detail: sheet.work_date })
     await this.commit()
@@ -333,6 +345,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
     const files = workerResult?.files?.length ? workerResult.files : buildSifFiles(toSifLines(snap.employees, computed), sifMeta)
     if (snap.payrollRuns[0]) snap.payrollRuns[0].sif_built = true
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.sif', entity: snap.payrollRuns[0]?.id ?? 'RUN-122026', detail: 'sif_built' })
+    await this.commit()
     return {
       files: files.map((f) => ({ filename: f.filename, content: f.content, watermark: SIF_WATERMARK })),
       elapsedMs: performance.now() - started,
@@ -403,11 +417,17 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return clone(pdc)
   }
 
+  private async rejectWrite(actor: Actor, action: string, entity: string, reason: string): Promise<never> {
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action, entity, detail: reason })
+    await this.commit()
+    throw new Error(reason)
+  }
+
   async postJournal(actor: Actor, journal: JournalEntry): Promise<JournalEntry> {
     this.guard(actor, 'finance.write')
-    if (this.require().journals.some((j) => j.id === journal.id)) throw new Error('Duplicate journal id')
-    if (journal.lines.some((l) => !Number.isInteger(l.debitFils) || !Number.isInteger(l.creditFils))) throw new Error('Journal amounts must be integer fils')
-    if (this.require().lockedPeriods.includes(journal.date.slice(0, 7))) throw new Error('Period locked')
+    if (this.require().journals.some((j) => j.id === journal.id)) await this.rejectWrite(actor, 'journal.reject', journal.id, 'Duplicate journal id')
+    if (journal.lines.some((l) => !Number.isInteger(l.debitFils) || !Number.isInteger(l.creditFils))) await this.rejectWrite(actor, 'journal.reject', journal.id, 'Journal amounts must be integer fils')
+    if (this.require().lockedPeriods.includes(journal.date.slice(0, 7))) await this.rejectWrite(actor, 'journal.reject', journal.id, 'Period locked')
     assertBalanced(journal.lines)
     journal.locked = true
     this.require().journals.push(journal)
@@ -419,14 +439,18 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   async reverseJournal(actor: Actor, journalId: string): Promise<JournalEntry> {
     this.guard(actor, 'finance.write')
     const original = this.require().journals.find((j) => j.id === journalId)
-    if (!original) throw new Error('Journal not found')
-    if (this.require().journals.some((j) => j.reversal_of === journalId)) throw new Error('Journal already reversed')
+    if (!original) await this.rejectWrite(actor, 'journal.reverse.reject', journalId, 'Journal not found')
+    const found = original!
+    if (this.require().lockedPeriods.includes(found.date.slice(0, 7)) || this.require().lockedPeriods.includes(DEMO_TODAY.slice(0, 7))) {
+      await this.rejectWrite(actor, 'journal.reverse.reject', journalId, 'Period locked')
+    }
+    if (this.require().journals.some((j) => j.reversal_of === journalId)) await this.rejectWrite(actor, 'journal.reverse.reject', journalId, 'Journal already reversed')
     const reversal: JournalEntry = {
       tenant_id: TENANT_ID,
       id: `${journalId}-REV`,
       date: DEMO_TODAY,
       memo: `Reversal of ${journalId}`,
-      lines: original.lines.map((l) => ({ account: l.account, debitFils: l.creditFils, creditFils: l.debitFils })),
+      lines: found.lines.map((l) => ({ account: l.account, debitFils: l.creditFils, creditFils: l.debitFils })),
       locked: true,
       reversal_of: journalId,
     }

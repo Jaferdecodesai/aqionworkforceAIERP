@@ -95,15 +95,19 @@ describe('store access and ledger guards', () => {
       ],
       locked: false,
     })).rejects.toThrow(/locked/)
+    const rejected = (await repo.getSnapshot()).audit.filter((row) => row.action === 'journal.reject')
+    expect(rejected.some((row) => row.detail === 'Period locked')).toBe(true)
+    await expect(repo.reverseJournal(books, 'JV-0001')).rejects.toThrow(/Period locked/)
+    expect((await repo.getSnapshot()).audit.some((row) => row.action === 'journal.reverse.reject' && row.detail === 'Period locked')).toBe(true)
   })
 
-  it('rejects a duplicate timesheet day', async () => {
+  it('audits a rejected overlapping timesheet before the duplicate-day check', async () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
     const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null }
     await expect(repo.addTimesheet(site, {
       tenant_id: 'tenant-aqion-demo',
-      id: 'TS-DUP',
+      id: 'TS-OVER',
       employee_id: 'EMP-1042',
       work_date: '2026-12-01',
       site_id: 'SITE-02',
@@ -114,6 +118,28 @@ describe('store access and ledger guards', () => {
       ot_rest_hrs: 0,
       is_ramadan: false,
       approved: true,
+      start_min: 9 * 60,
+      end_min: 12 * 60,
+    })).rejects.toThrow(/Overlapping/)
+    await expect(repo.addTimesheet(site, {
+      tenant_id: 'tenant-aqion-demo',
+      id: 'TS-DUP',
+      employee_id: 'EMP-1042',
+      work_date: '2026-12-01',
+      site_id: 'SITE-02',
+      status: 'Present',
+      reg_hrs: 1,
+      ot_day_hrs: 0,
+      ot_night_hrs: 0,
+      ot_rest_hrs: 0,
+      is_ramadan: false,
+      approved: true,
+      start_min: 18 * 60,
+      end_min: 19 * 60,
     })).rejects.toThrow(/Duplicate/)
+    const audit = (await repo.getSnapshot()).audit
+    expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Overlapping timesheet')).toBe(true)
+    expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Duplicate timesheet day')).toBe(true)
   })
 })
+

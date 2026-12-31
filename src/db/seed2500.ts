@@ -395,6 +395,10 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
   }
 
   // Opening balanced books so statements have substance. Amounts in fils.
+  post('2026-11-15', 'Locked November accrual', [
+    { account: '5100', debitFils: 100_000, creditFils: 0 },
+    { account: '2200', debitFils: 0, creditFils: 100_000 },
+  ])
   post('2026-12-01', 'Opening capital', [
     { account: '1002', debitFils: 500_000_000, creditFils: 0 },
     { account: '3000', debitFils: 0, creditFils: 500_000_000 },

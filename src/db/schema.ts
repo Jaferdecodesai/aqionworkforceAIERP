@@ -131,6 +131,8 @@ export interface Timesheet {
   ot_rest_hrs: number
   is_ramadan: boolean
   approved: boolean
+  start_min?: number
+  end_min?: number
 }
 
 export interface EssRequest {

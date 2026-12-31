@@ -73,7 +73,7 @@ a { color: inherit; }
 .kpi-label { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; }
 .kpi-icon { width: 32px; height: 32px; border-radius: 10px; background: #DDF5EC; color: #047857; display: inline-flex; align-items: center; justify-content: center; }
 .kpi .spark { width: 88px; height: 36px; color: #047857; justify-self: end; }
-.kpi .num { font-size: 24px; white-space: nowrap; }
+.kpi .num { font-size: 24px; white-space: normal; overflow: visible; }
 .kpi { grid-template-columns: minmax(0, 1fr) 72px; }
 .kpi .spark { width: 72px; }
 .activity-row { grid-template-columns: 36px minmax(0, 0.9fr) minmax(220px, 1.6fr) auto auto; }
@@ -350,7 +350,14 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
   .brand-pill .logo-mark { display: none; }
 }
 .kpi-icon svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; }
-.kpi .num, .kpi-band .num { font-size: 34px; font-weight: 500; }
+.kpi .num, .kpi-band .num { font-size: 34px; font-weight: 500; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .kpi-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi-band .num { font-size: 28px; }
+}
+@media (max-width: 360px) {
+  .kpi-band { grid-template-columns: minmax(0, 1fr); }
+}
 .modeb h2, .queue h2, .canvas h2, .inspector h2 { font-size: 18px; font-weight: 600; line-height: 1.3; letter-spacing: -0.015em; }
 .chip, .status-pill { font-size: 12px; }
 .inspector .status-pill { font-size: 11px; }
