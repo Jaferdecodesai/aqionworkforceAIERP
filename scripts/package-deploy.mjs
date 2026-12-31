@@ -24,7 +24,7 @@ function walk(dir, files = []) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) walk(path, files)
-    else files.push(path)
+    else if (!name.endsWith('.map')) files.push(path)
   }
   return files
 }
@@ -48,5 +48,5 @@ writeFileSync(join(outDir, 'manifest.json'), JSON.stringify({
   files,
 }, null, 2))
 
-execSync(`tar -C ${dist} -czf ${outDir}/aqionworkforce-dist.tar.gz .`)
+execSync(`tar -C ${dist} --exclude='*.map' -czf ${outDir}/aqionworkforce-dist.tar.gz .`)
 console.log(`packed ${files.length} files, ${files.reduce((s, f) => s + f.size, 0)} bytes`)

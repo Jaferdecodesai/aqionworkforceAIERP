@@ -334,9 +334,9 @@ function Overview(props: {
               <div>{emp?.name_en} · {emp?.trade}</div>
               <div className="muted">Room 14B → Bed 3A · Site: Downtown</div>
               <div className="pager">
-                <button className="icon-btn" aria-label="Previous approval" onClick={() => props.setDeck(Math.max(0, props.deck - 1))}>‹</button>
+                <button aria-label="Previous approval" onClick={() => props.setDeck(Math.max(0, props.deck - 1))}>‹</button>
                 <span>{Math.min(props.deck + 1, Math.max(props.pendingCount, 1))} of {props.pendingCount}</span>
-                <button className="icon-btn" aria-label="Next approval" onClick={() => props.setDeck(props.deck + 1)}>›</button>
+                <button aria-label="Next approval" onClick={() => props.setDeck(props.deck + 1)}>›</button>
               </div>
             </div>
           </div>
@@ -346,8 +346,8 @@ function Overview(props: {
           {props.snap.activity.map((row) => (
             <div className="activity-row" key={row.id}>
               <span className="avatar-sm">{row.actor.split(' ').map((p) => p[0]).join('').slice(0, 2)}</span>
-              <div><strong>{row.actor}</strong></div>
-              <div>{row.summary}</div>
+              <div className="activity-name"><strong>{row.actor}</strong></div>
+              <div className="activity-action">{row.summary}</div>
               <StatusPill status={row.status} />
               <div className="muted">{row.at} ›</div>
             </div>
@@ -504,12 +504,11 @@ function Ops(props: {
           {props.notice && <p role="status">{props.notice}</p>}
         </section>
         <aside className="inspector">
-          <h2>Decision Inspector</h2>
+          {props.tab !== 'Camps' && <h2>Decision Inspector</h2>}
           {props.tab === 'Camps' && transfer && (
             <>
-              <div className="card-top"><h2>Decision Inspector</h2><StatusPill status={transfer.status === 'Pending' ? 'Review' : 'Verified'} /></div>
-              <p className="muted">{transfer.status === 'Pending' ? 'PENDING TRANSFER' : 'TRANSFER APPROVED'}</p>
-              <div className="card-top"><span className="avatar-sm">AA</span><div><strong>Amal Al-Mansoori</strong><div className="muted ltr">EMP-1042 · HVAC Technician</div><div className="muted ltr">MoHRE ID: 00915012345663</div></div></div>
+              <div className="card-top"><h2>Decision Inspector</h2><span className="status-pill status-review"><i />{transfer.status === 'Pending' ? 'PENDING TRANSFER' : 'TRANSFER APPROVED'}</span></div>
+              <div className="subject"><span className="avatar-sm">AA</span><div><strong>Amal Al-Mansoori</strong><div className="muted ltr">EMP-1042 · HVAC Technician</div><div className="muted ltr">MoHRE ID: 00915012345663</div></div></div>
               <div className="route-card"><span>Al Quoz Camp B</span><span>→</span><span>Al Muhaisnah Camp A<br />Block A · Room 104 · Bed 3</span></div>
               <div className="checkline">✓ Bed Density: 3.8 m²/bed (Compliant)</div>
               <div className="checkline">✓ Room Capacity: 3/4 Occupied (Available)</div>
