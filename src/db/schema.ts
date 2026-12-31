@@ -289,5 +289,5 @@ export interface SeedSnapshot {
   payrollExceptions: { employee_id: string; advance_fils?: number; iban?: string }[]
 }
 
-export const SEED_VERSION = 6
+export const SEED_VERSION = 7
 export const SCHEMA_VERSION = 6

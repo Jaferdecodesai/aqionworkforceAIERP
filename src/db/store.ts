@@ -241,10 +241,10 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   private assertTimesheet(sheet: Timesheet): void {
-    const dayOt = sheet.ot_day_hrs + sheet.ot_night_hrs + sheet.ot_rest_hrs
+    const sameDay = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id && t.work_date === sheet.work_date)
+    const dayOt = [...sameDay, sheet].reduce((sum, row) => sum + row.ot_day_hrs + row.ot_night_hrs + row.ot_rest_hrs, 0)
     if (dayOt > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
     const range = this.sheetRange(sheet)
-    const sameDay = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id && t.work_date === sheet.work_date)
     for (const other of sameDay) {
       const otherRange = this.sheetRange(other)
       if (range.start === otherRange.start && range.end === otherRange.end) throw new Error('Duplicate timesheet range')

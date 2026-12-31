@@ -136,6 +136,29 @@ describe('store access and ledger guards', () => {
     expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Duplicate timesheet range')).toBe(true)
   })
 
+  it('rejects split-shift overtime that exceeds the daily cap across the day', async () => {
+    const repo = createMemoryRepo()
+    await repo.bootstrap()
+    const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null, siteId: 'SITE-01' }
+    const base = {
+      tenant_id: 'tenant-aqion-demo',
+      employee_id: 'EMP-0100',
+      work_date: '2026-12-16',
+      site_id: 'SITE-01',
+      status: 'Present',
+      reg_hrs: 4,
+      ot_night_hrs: 0,
+      ot_rest_hrs: 0,
+      is_ramadan: false,
+      approved: true,
+    }
+    await repo.addTimesheet(site, { ...base, id: 'TS-OT-AM', ot_day_hrs: 2, start_min: 8 * 60, end_min: 14 * 60 })
+    await expect(repo.addTimesheet(site, { ...base, id: 'TS-OT-PM', ot_day_hrs: 2, start_min: 15 * 60, end_min: 21 * 60 })).rejects.toThrow(/Daily overtime cap exceeded/)
+    const audit = (await repo.getSnapshot()).audit
+    expect(audit.some((row) => row.action === 'timesheet.reject' && row.entity === 'TS-OT-PM' && row.detail === 'Daily overtime cap exceeded')).toBe(true)
+    expect((await repo.getSnapshot()).timesheets.some((row) => row.id === 'TS-OT-PM')).toBe(false)
+  })
+
   it('scopes camp supervisors and rejects deceased rejoin', async () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
