@@ -1,0 +1,9 @@
+node_modules
+dist-ssr
+*.local
+*.log
+playwright-report
+test-results
+.wrangler
+coverage
+.DS_Store

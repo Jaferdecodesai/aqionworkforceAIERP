@@ -1,0 +1,481 @@
+import { DEMO_NOW_ISO, DEMO_TODAY, TENANT_ID, addDays, daysBetween } from '../config/demoClock'
+import { assertBalanced, trialBalance } from '../engines/accounting'
+import { computeGratuity } from '../engines/uaeGratuity'
+import { breachesRollingCap } from '../engines/uaeOvertime'
+import { findTransition, bounceFeeJournal, assertNotSecurityDeposit, type PdcState } from '../engines/pdcAccounting'
+import { computePayrollBatch } from '../engines/payrollEngine'
+import { buildSifFiles, SIF_WATERMARK } from '../engines/wpsSifGenerator'
+import { assertCan, canReadEmployee, type Action } from '../rbac/can'
+import { toPayrollInputs, toSifLines } from './payrollInputs'
+import { buildSearchIndex, searchIndex, type SearchHit } from './searchIndex'
+import { generateSeed } from './seed2500'
+import type { Actor, IAqionWorkforceRepo } from './repository'
+import type {
+  AuditEntry, Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord,
+  PayrollLine, PayrollRun, SeedSnapshot, Settings, Timesheet, Transfer,
+} from './schema'
+import { SEED_VERSION } from './schema'
+
+export interface PersistPort {
+  load(): Promise<{ version: number; snapshot: SeedSnapshot } | null>
+  save(snapshot: SeedSnapshot, version: number): Promise<void>
+  clear(): Promise<void>
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value)
+}
+
+export class WorkforceStore implements IAqionWorkforceRepo {
+  private snapshot: SeedSnapshot | null = null
+  private index: SearchHit[] = []
+  private run: PayrollRun | null = null
+  private lines: PayrollLine[] = []
+  private persist: PersistPort | null
+
+  constructor(persist: PersistPort | null = null) {
+    this.persist = persist
+  }
+
+  private require(): SeedSnapshot {
+    if (!this.snapshot) throw new Error('Store not bootstrapped')
+    return this.snapshot
+  }
+
+  private async commit(): Promise<void> {
+    const snap = this.require()
+    this.index = buildSearchIndex(snap)
+    if (this.persist) await this.persist.save(snap, SEED_VERSION)
+  }
+
+  private guard(actor: Actor, action: Action): void {
+    assertCan(actor.role, action)
+  }
+
+  async bootstrap(): Promise<{ snapshot: SeedSnapshot; hydratedMs: number; reseeded: boolean }> {
+    const started = performance.now()
+    const loaded = this.persist ? await this.persist.load() : null
+    let reseeded = false
+    if (loaded && loaded.version === SEED_VERSION) {
+      this.snapshot = loaded.snapshot
+    } else {
+      this.snapshot = generateSeed()
+      reseeded = true
+      await this.commit()
+    }
+    this.index = buildSearchIndex(this.snapshot)
+    this.purgeExpiredPings()
+    return { snapshot: clone(this.snapshot), hydratedMs: performance.now() - started, reseeded }
+  }
+
+  private purgeExpiredPings(): void {
+    const snap = this.require()
+    snap.pings = snap.pings.filter((p) => daysBetween(p.timestamp_gst.slice(0, 10), DEMO_TODAY) <= 90)
+  }
+
+  async resetDemo(actor: Actor): Promise<SeedSnapshot> {
+    this.guard(actor, 'demo.reset')
+    if (!this.require().settings.sandbox) throw new Error('Demo reset is available only in sandbox mode')
+    this.snapshot = generateSeed()
+    this.run = null
+    this.lines = []
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'demo.reset', entity: 'system', detail: 'Demo data reset' })
+    await this.commit()
+    return clone(this.snapshot)
+  }
+
+  async getSnapshot(): Promise<SeedSnapshot> {
+    return clone(this.require())
+  }
+
+  async getEmployee(actor: Actor, id: string): Promise<Employee | undefined> {
+    if (!canReadEmployee(actor.role, actor.employeeId, id)) throw new Error('ESS employees can only read their own record')
+    return clone(this.require().employees.find((e) => e.id === id))
+  }
+
+  async listEmployees(actor: Actor): Promise<Employee[]> {
+    if (actor.role === 'ESS Employee') {
+      const self = this.require().employees.find((e) => e.id === actor.employeeId)
+      return self ? [clone(self)] : []
+    }
+    this.guard(actor, 'workforce.read')
+    return clone(this.require().employees)
+  }
+
+  async upsertEmployee(actor: Actor, employee: Employee): Promise<Employee> {
+    this.guard(actor, 'workforce.write')
+    const snap = this.require()
+    const idx = snap.employees.findIndex((e) => e.id === employee.id)
+    if (idx >= 0) snap.employees[idx] = employee
+    else snap.employees.push(employee)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.upsert', entity: employee.id, detail: employee.name_en })
+    await this.commit()
+    return clone(employee)
+  }
+
+  async renewDocument(actor: Actor, documentId: string, expiryDate: string): Promise<EmployeeDocument> {
+    this.guard(actor, 'workforce.write')
+    const doc = this.require().documents.find((d) => d.id === documentId)
+    if (!doc) throw new Error('Document not found')
+    doc.expiry_date = expiryDate
+    doc.status = 'Verified'
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'document.renew', entity: documentId, detail: expiryDate })
+    await this.commit()
+    return clone(doc)
+  }
+
+  async assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void> {
+    if (actor.role !== 'Super Admin' && actor.role !== 'Camp Supervisor' && actor.role !== 'HR Manager') {
+      throw new Error('Not allowed to assign supervisors')
+    }
+    const camp = this.require().camps.find((c) => c.id === campId)
+    if (!camp) throw new Error('Camp not found')
+    camp.supervisors_assigned = supervisors
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'camp.supervisor', entity: campId, detail: String(supervisors) })
+    await this.commit()
+  }
+
+  async approveTransfer(actor: Actor, transferId: string): Promise<Transfer> {
+    if (actor.role !== 'Super Admin' && actor.role !== 'Camp Supervisor' && actor.role !== 'Site Manager' && actor.role !== 'HR Manager') {
+      throw new Error('Not allowed to approve transfers')
+    }
+    const snap = this.require()
+    const transfer = snap.transfers.find((t) => t.id === transferId)
+    if (!transfer || transfer.status !== 'Pending') throw new Error('Transfer not pending')
+    const emp = snap.employees.find((e) => e.id === transfer.employee_id)
+    if (!emp) throw new Error('Employee missing')
+    const fromRoom = snap.rooms.find((r) => r.id === emp.room_id)
+    const toRoom = snap.rooms.find((r) => r.id === transfer.to_room_id)
+    if (!toRoom) throw new Error('Destination room missing')
+    const minSqm = (snap.camps.find((c) => c.id === toRoom.camp_id)?.emirate === 'Dubai' ? 3.7 : 3.0)
+    if (toRoom.area_sqm / toRoom.max_beds < minSqm) throw new Error('Destination density below minimum')
+    if (toRoom.occupied_beds >= toRoom.max_beds) throw new Error('Destination room is full')
+    if (fromRoom) fromRoom.occupied_beds = Math.max(0, fromRoom.occupied_beds - 1)
+    toRoom.occupied_beds += 1
+    emp.camp_id = transfer.to_camp_id
+    emp.room_id = toRoom.id
+    emp.bed_id = transfer.to_bed
+    if (transfer.to_site_id) emp.site_id = transfer.to_site_id
+    transfer.status = 'Approved'
+    transfer.mohre_sync_flag = true
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'transfer.approve', entity: transfer.id, detail: 'Flagged for MoHRE; no external registry call' })
+    await this.commit()
+    return clone(transfer)
+  }
+
+  async submitEss(actor: Actor, request: EssRequest): Promise<EssRequest> {
+    if (actor.role !== 'ESS Employee' || actor.employeeId !== request.employee_id) throw new Error('ESS can submit only own requests')
+    const emp = this.require().employees.find((e) => e.id === request.employee_id)
+    if (!emp?.pdpl_consent && request.type === 'Overtime') {
+      // OT itself is not location tracking; consent gate applies to location only.
+    }
+    if (request.type === 'Overtime') {
+      const hours = Number(request.payload.hours ?? 0)
+      if (hours > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
+    }
+    this.require().ess.push(request)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'ess.submit', entity: request.id, detail: request.type })
+    await this.commit()
+    return clone(request)
+  }
+
+  async decideEss(actor: Actor, requestId: string, decision: 'Approved' | 'Rejected'): Promise<EssRequest> {
+    this.guard(actor, 'attendance.approve_ot')
+    const req = this.require().ess.find((r) => r.id === requestId)
+    if (!req) throw new Error('Request not found')
+    req.status = decision
+    req.approver_id = actor.userId
+    if (decision === 'Approved' && req.type === 'Overtime') {
+      const sheet: Timesheet = {
+        tenant_id: TENANT_ID,
+        id: `TS-${req.id}`,
+        employee_id: req.employee_id,
+        work_date: String(req.payload.date ?? DEMO_TODAY),
+        site_id: this.require().employees.find((e) => e.id === req.employee_id)?.site_id ?? 'SITE-01',
+        status: 'Present',
+        reg_hrs: 8,
+        ot_day_hrs: String(req.payload.kind ?? 'day') === 'day' ? Number(req.payload.hours ?? 0) : 0,
+        ot_night_hrs: String(req.payload.kind) === 'night' ? Number(req.payload.hours ?? 0) : 0,
+        ot_rest_hrs: String(req.payload.kind) === 'rest' ? Number(req.payload.hours ?? 0) : 0,
+        is_ramadan: false,
+        approved: true,
+      }
+      const existing = this.require().timesheets.filter((t) => t.employee_id === req.employee_id)
+      if (breachesRollingCap([...existing, sheet].map((t) => ({ workDate: t.work_date, regHrs: t.reg_hrs, otDayHrs: t.ot_day_hrs, otNightHrs: t.ot_night_hrs, otRestHrs: t.ot_rest_hrs })), sheet.work_date)) {
+        throw new Error('Rolling 144h cap exceeded')
+      }
+      this.require().timesheets.push(sheet)
+    }
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'ess.decide', entity: requestId, detail: decision })
+    await this.commit()
+    return clone(req)
+  }
+
+  async addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet> {
+    this.guard(actor, 'attendance.write')
+    if (sheet.ot_day_hrs + sheet.ot_night_hrs + sheet.ot_rest_hrs > this.require().settings.ot_daily_cap_hours && sheet.ot_day_hrs > this.require().settings.ot_daily_cap_hours) {
+      throw new Error('Daily overtime cap exceeded')
+    }
+    const dayOt = sheet.ot_day_hrs + sheet.ot_night_hrs
+    if (dayOt > this.require().settings.ot_daily_cap_hours) throw new Error('Daily overtime cap exceeded')
+    this.require().timesheets.push(sheet)
+    await this.commit()
+    return clone(sheet)
+  }
+
+  async runPayroll(actor: Actor): Promise<{ run: PayrollRun; lines: PayrollLine[]; elapsedMs: number }> {
+    this.guard(actor, 'payroll.write')
+    const started = performance.now()
+    const snap = this.require()
+    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, {
+      forceAdvance: this.badAdvance,
+      forceIban: this.badIban,
+    })
+    const computed = computePayrollBatch(inputs, {
+      floorBps: snap.settings.wps_floor_bps,
+      denominator: snap.settings.wps_denominator,
+      behaviour: snap.settings.wps_behaviour,
+      status: 'UNVERIFIED',
+      formulaLabel: '',
+    })
+    this.lines = computed.map((line) => ({
+      tenant_id: TENANT_ID,
+      run_id: 'RUN-122026',
+      employee_id: line.employeeId,
+      basic_fils: snap.employees.find((e) => e.id === line.employeeId)?.basic_fils ?? 0,
+      fixed_fils: line.proratedFixedFils,
+      ot_fils: line.otTotalFils,
+      unpaid_fils: line.unpaidDeductionFils,
+      advance_fils: line.advanceDeductionFils,
+      gross_fils: line.grossEarnedFils,
+      net_fils: line.netPayFils,
+      wps_status: line.wpsStatus,
+    }))
+    this.run = {
+      tenant_id: TENANT_ID,
+      id: 'RUN-122026',
+      month: '122026',
+      status: 'Locked',
+      total_gross_fils: this.lines.reduce((s, l) => s + l.gross_fils, 0),
+      total_net_fils: this.lines.reduce((s, l) => s + l.net_fils, 0),
+      sif_built: false,
+    }
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.run', entity: this.run.id, detail: String(this.lines.length) })
+    await this.commit()
+    return { run: clone(this.run), lines: clone(this.lines), elapsedMs: performance.now() - started }
+  }
+
+  /** Demo remediation flags. Cleared by payroll officer before a clean rerun. */
+  badAdvance: Record<string, number> = { 'EMP-0007': 200_000, 'EMP-0008': 180_000 }
+  badIban: Record<string, string> = { 'EMP-0009': 'AE000000000000000000000' }
+
+  clearPayrollExceptions(): void {
+    this.badAdvance = {}
+    this.badIban = {}
+  }
+
+  async buildSif(actor: Actor): Promise<{ files: { filename: string; content: string; watermark: string }[]; elapsedMs: number }> {
+    this.guard(actor, 'payroll.write')
+    if (!this.run) await this.runPayroll(actor)
+    const started = performance.now()
+    const snap = this.require()
+    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, { forceAdvance: this.badAdvance, forceIban: this.badIban })
+    const computed = computePayrollBatch(inputs)
+    const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
+    if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
+    const files = buildSifFiles(toSifLines(snap.employees, computed), {
+      employerId: '0000000445776',
+      employerRouting: '033000001',
+      fileDate: DEMO_TODAY,
+      fileTime: '0930',
+      salaryMonth: '122026',
+      employerRef: 'SAMPLE-NOT-FOR-BANK',
+    })
+    if (this.run) this.run.sif_built = true
+    return {
+      files: files.map((f) => ({ filename: f.filename, content: f.content, watermark: SIF_WATERMARK })),
+      elapsedMs: performance.now() - started,
+    }
+  }
+
+  async postPayrollGl(actor: Actor): Promise<JournalEntry> {
+    this.guard(actor, 'payroll.write')
+    if (!this.run) throw new Error('Run payroll first')
+    const net = this.run.total_net_fils
+    const journal: JournalEntry = {
+      tenant_id: TENANT_ID,
+      id: 'JV-PAY-122026',
+      date: DEMO_TODAY,
+      memo: 'Payroll accrual December 2026',
+      lines: [
+        { account: '5100', debitFils: net, creditFils: 0 },
+        { account: '2200', debitFils: 0, creditFils: net },
+      ],
+      locked: true,
+    }
+    assertBalanced(journal.lines)
+    this.require().journals.push(journal)
+    this.run.status = 'Posted'
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.post', entity: journal.id, detail: String(net) })
+    await this.commit()
+    return clone(journal)
+  }
+
+  async transitionPdc(actor: Actor, pdcId: string, to: PdcState): Promise<PdcRecord> {
+    this.guard(actor, 'finance.write')
+    const pdc = this.require().pdcs.find((p) => p.id === pdcId)
+    if (!pdc) throw new Error('PDC not found')
+    assertNotSecurityDeposit(pdc.security, to)
+    const transition = findTransition(pdc.direction, pdc.state, to)
+    const lines = transition.lines(pdc.amount_fils)
+    if (lines.length) {
+      assertBalanced(lines)
+      const journal: JournalEntry = {
+        tenant_id: TENANT_ID,
+        id: `JV-${pdc.id}-${to}`,
+        date: DEMO_TODAY,
+        memo: transition.label,
+        lines,
+        locked: true,
+      }
+      this.require().journals.push(journal)
+      pdc.history.push({ at: DEMO_TODAY, from: pdc.state, to, journal_id: journal.id })
+    }
+    if (to === 'Bounced' && pdc.state === 'Deposited') {
+      const fee = bounceFeeJournal()
+      assertBalanced(fee)
+      this.require().journals.push({
+        tenant_id: TENANT_ID,
+        id: `JV-${pdc.id}-FEE`,
+        date: DEMO_TODAY,
+        memo: 'PDC bounce fee AED 100.00',
+        lines: fee,
+        locked: true,
+      })
+    }
+    pdc.state = to
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'pdc.transition', entity: pdcId, detail: to })
+    await this.commit()
+    return clone(pdc)
+  }
+
+  async postJournal(actor: Actor, journal: JournalEntry): Promise<JournalEntry> {
+    this.guard(actor, 'finance.write')
+    assertBalanced(journal.lines)
+    journal.locked = true
+    this.require().journals.push(journal)
+    await this.commit()
+    return clone(journal)
+  }
+
+  async reverseJournal(actor: Actor, journalId: string): Promise<JournalEntry> {
+    this.guard(actor, 'finance.write')
+    const original = this.require().journals.find((j) => j.id === journalId)
+    if (!original) throw new Error('Journal not found')
+    const reversal: JournalEntry = {
+      tenant_id: TENANT_ID,
+      id: `${journalId}-REV`,
+      date: DEMO_TODAY,
+      memo: `Reversal of ${journalId}`,
+      lines: original.lines.map((l) => ({ account: l.account, debitFils: l.creditFils, creditFils: l.debitFils })),
+      locked: true,
+      reversal_of: journalId,
+    }
+    this.require().journals.push(reversal)
+    await this.commit()
+    return clone(reversal)
+  }
+
+  async updateClearance(actor: Actor, exitId: string, dept: keyof ExitCase['clearance']): Promise<ExitCase> {
+    this.guard(actor, 'workforce.write')
+    const exit = this.require().exits.find((e) => e.id === exitId)
+    if (!exit) throw new Error('Exit not found')
+    exit.clearance[dept] = true
+    const emp = this.require().employees.find((e) => e.id === exit.employee_id)
+    if (emp && exit.kind !== 'Deceased') emp.status = 'Notice Period'
+    if (emp && exit.kind === 'Deceased') emp.status = 'Deceased'
+    await this.commit()
+    return clone(exit)
+  }
+
+  async settleExit(actor: Actor, exitId: string): Promise<ExitCase> {
+    this.guard(actor, 'workforce.write')
+    const exit = this.require().exits.find((e) => e.id === exitId)
+    if (!exit) throw new Error('Exit not found')
+    const clear = exit.clearance
+    if (!clear.site || !clear.camp || !clear.hr || !clear.finance) throw new Error('Final settlement locked until 4 departments clear')
+    const emp = this.require().employees.find((e) => e.id === exit.employee_id)!
+    const fixed = emp.basic_fils + emp.transport_fils + emp.food_fils + emp.housing_fils
+    const result = computeGratuity({
+      basicFils: emp.basic_fils,
+      fixedFils: fixed,
+      daysEmployed: daysBetween(emp.join_date, exit.exit_date),
+      unpaidLeaveDays: exit.unpaid_leave_days,
+      unusedAnnualLeaveDays: exit.unused_leave_days,
+      outstandingLoanFils: exit.loan_fils,
+      nationality: emp.nationality,
+    })
+    const loan = this.require().loans.find((l) => l.employee_id === emp.id && l.status === 'Open')
+    if (loan) {
+      loan.balance_fils = 0
+      loan.status = 'Cleared'
+    }
+    exit.settled = true
+    emp.status = exit.kind === 'Deceased' ? 'Deceased' : 'Exited'
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'exit.settle', entity: exitId, detail: String(result.netSettlementFils) })
+    await this.commit()
+    return clone(exit)
+  }
+
+  async rejoin(actor: Actor, employeeId: string, newJoinDate: string): Promise<Employee> {
+    this.guard(actor, 'workforce.write')
+    const emp = this.require().employees.find((e) => e.id === employeeId)
+    if (!emp || (emp.status !== 'Exited' && emp.status !== 'Deceased')) throw new Error('Only exited employees can re-join')
+    const openLoan = this.require().loans.some((l) => l.employee_id === employeeId && l.status === 'Open' && l.balance_fils > 0)
+    if (openLoan) throw new Error('Re-join blocked: pending loan')
+    const exit = this.require().exits.find((e) => e.employee_id === employeeId)
+    if (!exit?.settled) throw new Error('Re-join blocked: final settlement incomplete')
+    if (newJoinDate.slice(0, 7) <= exit.exit_date.slice(0, 7)) throw new Error('New join date must be after the exit month')
+    emp.status = 'Re-Joined'
+    emp.join_date = newJoinDate
+    await this.commit()
+    return clone(emp)
+  }
+
+  async purgeLocationPings(actor: Actor): Promise<number> {
+    this.guard(actor, 'camps.read')
+    const snap = this.require()
+    const before = snap.pings.length
+    snap.pings = snap.pings.filter((p) => daysBetween(p.timestamp_gst.slice(0, 10), DEMO_TODAY) <= 90)
+    await this.commit()
+    return before - snap.pings.length
+  }
+
+  async appendAudit(entry: Omit<AuditEntry, 'id' | 'tenant_id'>): Promise<void> {
+    const snap = this.require()
+    snap.audit.push({ tenant_id: TENANT_ID, id: `AUD-${snap.audit.length + 1}`, ...entry })
+  }
+
+  async updateSettings(actor: Actor, patch: Partial<Settings>): Promise<Settings> {
+    this.guard(actor, 'settings.write')
+    Object.assign(this.require().settings, patch)
+    await this.commit()
+    return clone(this.require().settings)
+  }
+
+  async search(query: string): Promise<{ id: string; label: string; route: string }[]> {
+    return searchIndex(this.index, query).map(({ id, label, route }) => ({ id, label, route }))
+  }
+
+  trialBalanceDelta(): number {
+    return trialBalance(this.require().journals.map((j) => ({ id: j.id, date: j.date, memo: j.memo, lines: j.lines, locked: j.locked }))).deltaFils
+  }
+
+  currentLines(): PayrollLine[] {
+    return clone(this.lines)
+  }
+}
+
+export function addYears(iso: string, years: number): string {
+  return addDays(iso, years * 365)
+}
