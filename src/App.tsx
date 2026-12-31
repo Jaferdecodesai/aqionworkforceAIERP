@@ -221,6 +221,7 @@ export function App() {
           </div>
         </div>
       )}
+      {repo.workerFallback && <p className="banner" role="status">Worker fallback: {repo.workerFallback}</p>}
       {import.meta.env.DEV && <div className="dev-panel">Seed {hydratedMs.toFixed(1)} ms · {DEMO_TODAY}</div>}
     </div>
   )

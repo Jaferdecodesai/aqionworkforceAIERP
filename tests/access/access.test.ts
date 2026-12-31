@@ -49,7 +49,7 @@ describe('store access and ledger guards', () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
     await expect(repo.decideEss({ role: 'HR Manager', userId: 'hr', employeeId: null }, 'ESS-OT-1042', 'Approved')).rejects.toThrow(/cannot/)
-    const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null }
+    const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null, siteId: 'SITE-02' }
     await repo.decideEss(site, 'ESS-OT-1042', 'Approved')
     await expect(repo.decideEss(site, 'ESS-OT-1042', 'Approved')).rejects.toThrow(/not pending/)
   })
@@ -57,7 +57,7 @@ describe('store access and ledger guards', () => {
   it('counts approved overtime from the timesheet once', async () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
-    const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null }
+    const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null, siteId: 'SITE-02' }
     const pay = { role: 'Payroll Officer' as const, userId: 'pay', employeeId: null }
     await repo.decideEss(site, 'ESS-OT-1042', 'Approved')
     await repo.clearPayrollExceptions(pay)
@@ -104,7 +104,7 @@ describe('store access and ledger guards', () => {
   it('audits a rejected overlapping timesheet and accepts a split shift', async () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
-    const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null }
+    const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null, siteId: 'SITE-01' }
     const base = {
       tenant_id: 'tenant-aqion-demo',
       employee_id: 'EMP-0100',
@@ -121,7 +121,7 @@ describe('store access and ledger guards', () => {
     const afternoon = await repo.addTimesheet(site, { ...base, id: 'TS-PM', reg_hrs: 4, start_min: 13 * 60, end_min: 17 * 60 })
     expect(afternoon.id).toBe('TS-PM')
     await expect(repo.addTimesheet(site, { ...base, id: 'TS-DUP', reg_hrs: 4, start_min: 8 * 60, end_min: 12 * 60 })).rejects.toThrow(/Duplicate timesheet range/)
-    await expect(repo.addTimesheet(site, {
+    await expect(repo.addTimesheet({ ...site, siteId: 'SITE-02' }, {
       ...base,
       id: 'TS-OVER',
       employee_id: 'EMP-1042',
@@ -140,6 +140,9 @@ describe('store access and ledger guards', () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
     await expect(repo.assignSupervisor({ role: 'Camp Supervisor', userId: 'camp', employeeId: null, campId: 'CAMP-A' }, 'CAMP-D', 3)).rejects.toThrow(/assigned camp/)
+    await expect(repo.assignSupervisor({ role: 'Camp Supervisor', userId: 'camp', employeeId: null }, 'CAMP-A', 3)).rejects.toThrow(/no assigned camp/)
+    await expect(repo.decideEss({ role: 'Site Manager', userId: 'site', employeeId: null, siteId: 'SITE-01' }, 'ESS-OT-1042', 'Approved')).rejects.toThrow(/assigned site/)
+    await expect(repo.decideEss({ role: 'Site Manager', userId: 'site', employeeId: null }, 'ESS-OT-1042', 'Approved')).rejects.toThrow(/no assigned site/)
     const hr = { role: 'HR Manager' as const, userId: 'hr', employeeId: null }
     const revised = await repo.reviseCompensation(hr, 'EMP-1042', 'Supervisor', 200_000)
     expect(revised.trade).toBe('Supervisor')

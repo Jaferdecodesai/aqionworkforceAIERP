@@ -131,11 +131,15 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   private assertCampScope(actor: Actor, campId: string): void {
-    if (actor.role === 'Camp Supervisor' && actor.campId && actor.campId !== campId) throw new Error('Camp Supervisor is limited to the assigned camp')
+    if (actor.role !== 'Camp Supervisor') return
+    if (!actor.campId) throw new Error('Camp Supervisor has no assigned camp')
+    if (actor.campId !== campId) throw new Error('Camp Supervisor is limited to the assigned camp')
   }
 
   private assertSiteScope(actor: Actor, siteId: string): void {
-    if (actor.role === 'Site Manager' && actor.siteId && actor.siteId !== siteId) throw new Error('Site Manager is limited to the assigned site')
+    if (actor.role !== 'Site Manager') return
+    if (!actor.siteId) throw new Error('Site Manager has no assigned site')
+    if (actor.siteId !== siteId) throw new Error('Site Manager is limited to the assigned site')
   }
 
   async assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void> {
@@ -200,6 +204,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (!req) throw new Error('Request not found')
     if (req.status !== 'Pending') throw new Error('Request is not pending')
     this.guard(actor, req.type === 'Leave' ? 'attendance.approve_leave' : 'attendance.approve_ot')
+    const siteId = this.require().employees.find((e) => e.id === req.employee_id)?.site_id ?? ''
+    this.assertSiteScope(actor, siteId)
     const essGate = guardTransition({ kind: req.type === 'Leave' ? 'leave' : 'overtime', state: req.status, openedAt: DEMO_NOW_ISO }, decision, actor.role)
     if (!essGate.ok) throw new Error(essGate.reason)
     let sheet: Timesheet | null = null
@@ -567,6 +573,8 @@ export class WorkforceStore implements IAqionWorkforceRepo {
 
   async reviseCompensation(actor: Actor, employeeId: string, trade: string, basicFils: number): Promise<Employee> {
     this.guard(actor, 'workforce.write')
+    const roleGate = guardTransition({ kind: 'role', state: 'Draft', openedAt: DEMO_NOW_ISO }, 'Approved', actor.role)
+    if (!roleGate.ok) throw new Error(roleGate.reason)
     if (!Number.isInteger(basicFils) || basicFils <= 0) throw new Error('Basic salary must be integer fils')
     const emp = this.require().employees.find((e) => e.id === employeeId)
     if (!emp) throw new Error('Employee not found')

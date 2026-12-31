@@ -512,7 +512,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
         name: `${role} ${i + 1}`,
         role,
         camp_id: role === 'Camp Supervisor' ? CAMP_PLAN[i % CAMP_PLAN.length]!.id : undefined,
-        site_id: role === 'Site Manager' ? sites[i % sites.length]!.id : undefined,
+        site_id: role === 'Site Manager' ? (i === 0 ? 'SITE-02' : sites[i % sites.length]!.id) : undefined,
       })
     }
   }

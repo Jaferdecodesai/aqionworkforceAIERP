@@ -69,7 +69,7 @@ export function EssApp(props: { snap: SeedSnapshot; repo: WorkforceStore; locale
       )}
       {view === 'payslips' && <article className="card"><p>{line ? `Net ${formatAed(line.net_fils)}` : 'No payslip available yet.'}</p></article>}
       {view === 'circulars' && <article className="card"><p>Unread · Sample circular</p></article>}
-      <nav className="pill" style={{ position: 'fixed', bottom: 12, left: 12, right: 12, justifyContent: 'space-around' }}>
+      <nav className="pill" style={{ position: 'fixed', bottom: 12, insetInline: 12, justifyContent: 'space-around' }}>
         {['home', 'payslips', 'requests', 'circulars'].map((item) => (
           <button key={item} className="tab" aria-current={view === item ? 'page' : undefined} onClick={() => setView(item)}>{item}</button>
         ))}

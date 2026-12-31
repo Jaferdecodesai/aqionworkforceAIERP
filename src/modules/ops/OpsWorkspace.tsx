@@ -9,6 +9,7 @@ import type { WorkforceStore } from '../../db/store'
 import { trialBalance } from '../../engines/accounting'
 import { formatAed, formatAedCompact } from '../../engines/money'
 import { mapColumns, parseCsv, type ColumnMapping } from '../../engines/csvImporter'
+import { allowedTargets } from '../../engines/blueprintEngine'
 import { computeGratuity } from '../../engines/uaeGratuity'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
@@ -563,11 +564,9 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         )}
         {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementBlock snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} />}
         {rail === 'Re-Join' && <button className="cta" data-testid="rejoin" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>Execute Re-Join</button>}
-        {rail === 'Role Changes' && (
-          <button className="cta" data-testid="revise-role" onClick={() => act(async () => { await props.repo.reviseCompensation(props.actor, current?.id ?? 'EMP-1042', 'Supervisor', 200_000) })}>Approve role and salary revision</button>
-        )}
+        {rail === 'Role Changes' && <RoleRevision employeeId={current?.id ?? 'EMP-1042'} actor={props.actor} repo={props.repo} act={act} />}
         {rail === 'Import' && <p className="muted">Use the paste box or file upload in the evidence canvas. Rejected rows stay listed with the reason.</p>}
-        <div className="event"><strong>Approval Workflow</strong><p>Initiated by: HR Manager</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {rail}</p></div>
+        <div className="event"><strong>Approval Workflow</strong><p>State: {rail === 'Role Changes' ? 'Draft' : (current?.status ?? 'Open')}</p><p>Next: {allowedTargets(rail === 'Role Changes' ? 'role' : 'ess', rail === 'Role Changes' ? 'Draft' : 'Pending').join(', ') || 'None'}</p><p>Reason: {rail}</p></div>
       </>
     )
   }
@@ -668,6 +667,23 @@ function SettlementBlock({ snap, exitId, actor, repo, act }: { snap: SeedSnapsho
         ])
         download(pdf, 'final-settlement-SAMPLE.pdf')
       })}>Export F&F PDF</button>
+    </div>
+  )
+}
+
+function RoleRevision(props: { employeeId: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
+  const [trade, setTrade] = useState('Supervisor')
+  const [salary, setSalary] = useState('2000')
+  return (
+    <div>
+      <label>Role<input data-testid="revise-trade" value={trade} onChange={(e) => setTrade(e.target.value)} /></label>
+      <label>Basic salary AED<input data-testid="revise-salary" value={salary} onChange={(e) => setSalary(e.target.value)} /></label>
+      <button className="cta" data-testid="revise-role" onClick={() => props.act(async () => {
+        const aed = Number(salary)
+        if (!Number.isInteger(aed) || aed <= 0) throw new Error('Basic salary must be a positive whole AED amount')
+        const fils = aed * 100
+        await props.repo.reviseCompensation(props.actor, props.employeeId, trade, fils)
+      })}>Approve role and salary revision</button>
     </div>
   )
 }
