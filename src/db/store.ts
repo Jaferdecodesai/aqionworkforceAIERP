@@ -1,4 +1,4 @@
-import { DEMO_NOW_ISO, DEMO_TODAY, TENANT_ID, addDays, daysBetween } from '../config/demoClock'
+import { DEMO_NOW_ISO, DEMO_TODAY, TENANT_ID, TRANSFER_REQUEST_GST, addDays, daysBetween, receiptAfterRequest } from '../config/demoClock'
 import { assertBalanced, trialBalance } from '../engines/accounting'
 import { computeGratuity } from '../engines/uaeGratuity'
 import { breachesRollingCap, rangesOverlap } from '../engines/uaeOvertime'
@@ -178,6 +178,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (transfer.to_site_id) emp.site_id = transfer.to_site_id
     transfer.status = 'Approved'
     transfer.mohre_sync_flag = true
+    transfer.receipt_at = receiptAfterRequest(transfer.requested_at ?? TRANSFER_REQUEST_GST)
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'transfer.approve', entity: transfer.id, detail: 'Flagged for MoHRE; no external registry call' })
     await this.commit()
     return clone(transfer)

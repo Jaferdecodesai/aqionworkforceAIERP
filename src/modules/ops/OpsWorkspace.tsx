@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { DEMO_TODAY, daysBetween, formatDubaiShort } from '../../config/demoClock'
+import { DEMO_TODAY, TRANSFER_REQUEST_GST, daysBetween, formatDubaiShort, receiptAfterRequest } from '../../config/demoClock'
 import { wpsFormula } from '../../config/wpsGateConfig'
-import { campHeadcount, supervisorAlert } from '../../db/metrics'
+import { campHeadcount, pendingApprovals, supervisorAlert } from '../../db/metrics'
 import type { Actor } from '../../db/repository'
 import type { SeedSnapshot } from '../../db/schema'
 import type { WorkforceStore } from '../../db/store'
@@ -25,7 +25,7 @@ export const RAILS: Record<Exclude<Tab, 'Overview'>, string[]> = {
   Finance: ['Chart of Accounts', 'Journal Entries', 'Payments & Receipts', 'Camp Petty Cash', 'Bank Reconciliation', 'AP/AR Aging', 'PDC Register', 'Financial Statements'],
 }
 
-interface QueueItem { id: string; title: string; meta: string; detail: string; status: string }
+interface QueueItem { id: string; title: string; meta: string; detail: string; status: string; badge?: string }
 
 export function OpsWorkspace(props: {
   tab: Exclude<Tab, 'Overview'>
@@ -83,7 +83,7 @@ export function OpsWorkspace(props: {
         </aside>
         {!props.expanded && (
           <section className="queue">
-            <div className="queue-head"><h2>Active Queue</h2><span className="muted"><span dir="ltr" className="tabular-nums">{queue.filter((q) => q.status === 'Review').length}</span> pending</span></div>
+            <div className="queue-head"><h2>Active Queue</h2><span className="muted" data-testid="queue-pending"><bdi dir="ltr">{props.tab === 'Camps' ? pendingApprovals(props.snap) : queue.filter((q) => q.status === 'Review').length}</bdi> pending</span></div>
             <div className="filters">
               {(['All', 'Review', 'Verified'] as const).map((chip) => {
                 const n = chip === 'All' ? queue.length : queue.filter((q) => q.status === chip).length
@@ -178,11 +178,12 @@ function buildQueue(tab: string, rail: string, snap: SeedSnapshot): QueueItem[] 
       meta: `${formatCount(campHeadcount(snap.employees, c.id))} Workers · ${c.supervisors_assigned}/${Math.max(c.supervisors_assigned, Math.ceil(campHeadcount(snap.employees, c.id) / snap.settings.supervisor_ratio))} Supervisors`,
       detail: c.id === 'CAMP-D' ? `${snap.transfers.filter((t) => t.status === 'Pending' && t.from_camp_id === 'CAMP-D').length} Pending transfers` : `Capacity: ${campHeadcount(snap.employees, c.id)}/${c.capacity_beds} beds`,
       status: c.id === 'CAMP-D' && supervisorAlert(c, snap.employees, snap.settings.supervisor_ratio) ? 'Review' : 'Verified',
+      badge: c.id === 'CAMP-D' && supervisorAlert(c, snap.employees, snap.settings.supervisor_ratio) ? 'Review · MR 122/2026' : undefined,
     }))
     const transfer = snap.transfers.find((t) => t.id === 'TR-1042')
     const order = ['CAMP-D', 'CAMP-A', 'CAMP-C', 'CAMP-B']
     const ordered = order.map((id) => camps.find((c) => c.id === id)!).filter(Boolean)
-    return [ordered[0]!, { id: 'TR-1042', title: 'Transfer: EMP-1042', meta: 'Amal Al-Mansoori · HVAC Tech · Bed Move', detail: `11:30 GST · ${campName(snap.camps, transfer?.from_camp_id ?? 'CAMP-A')} → ${campName(snap.camps, transfer?.to_camp_id ?? 'CAMP-B')}`, status: transfer?.status === 'Pending' ? 'Review' : 'Verified' }, ...ordered.slice(1)]
+    return [ordered[0]!, { id: 'TR-1042', title: 'Transfer: EMP-1042', meta: 'Amal Al-Mansoori · HVAC Tech', detail: `11:30 GST · ${campName(snap.camps, transfer?.from_camp_id ?? 'CAMP-A')} → ${campName(snap.camps, transfer?.to_camp_id ?? 'CAMP-B')}`, status: transfer?.status === 'Pending' ? 'Review' : 'Verified', badge: transfer?.status === 'Pending' ? 'Review · Bed Move' : 'Verified · Bed Move' }, ...ordered.slice(1)]
   }
   if (tab === 'Workforce') {
     if (rail === 'Doc Expiries') return snap.documents.filter((d) => d.expiry_date && d.status !== 'Missing').slice(0, 80).map((d) => ({ id: d.id, title: d.employee_id, meta: d.doc_type, detail: d.expiry_date ? formatDubaiShort(d.expiry_date) : 'No expiry', status: d.status === 'Verified' ? 'Verified' : 'Review' }))
@@ -223,7 +224,7 @@ function QueueList({ items, selected, onSelect }: { items: QueueItem[]; selected
           const q = items[item.index]!
           return (
             <button key={q.id} className={`queue-card ${selected === q.id ? 'selected' : ''}`} style={{ position: 'absolute', transform: `translateY(${item.start}px)`, width: '100%' }} onClick={() => onSelect(q.id)}>
-              <div className="card-top"><strong>{q.title}</strong><StatusPill status={q.status} /></div>
+              <div className="card-top"><strong>{q.title}</strong><StatusPill status={q.badge ?? q.status} /></div>
               <div className="muted">{q.meta}</div>
               <div className="muted">{q.detail}</div>
             </button>
@@ -282,7 +283,7 @@ function Timeline({ snap, transfer, headsD, campD, alertD }: { snap: SeedSnapsho
     <>
       <div className="timeline"><span className="muted">09:12<br />GST</span><span className="dot" /><article className="event"><strong>Location Ping (Verified)</strong><p>Downtown Site Access · Coordinates: 24.3412° N, 54.4981° E · In geofence (14m) · Shift check-in verified</p></article></div>
       <div className="timeline"><span className="muted">10:14<br />GST</span><span className="dot" /><article className="event"><strong>Bed Capacity Audit (Verified)</strong><p>Block C · Room 104 · Area: 3.8 m²/bed · 4/4 Beds occupied · density compliant</p></article></div>
-      <div className="timeline"><span className="muted">11:30<br />GST</span><span className={`dot ${transfer?.status === 'Approved' ? '' : 'amber'}`} /><article className="event"><strong>{transfer?.status === 'Approved' ? 'Transfer Request (Approved)' : 'Transfer Request (Needs Review)'}</strong><div className="arabic-bubble"><div className="arabic" dir="rtl">{transfer?.message_ar}</div><div className="gloss" dir="ltr">EN: {transfer?.gloss_en}</div></div><p className="muted">Requested by Amal Al-Mansoori (<bdi dir="ltr">EMP-1042</bdi>) · PDPL Notice signed · Arabic copy pending native review.</p>{transfer?.status === 'Approved' && <p data-testid="gst-receipt">GST receipt 12:10 GST · 31 Dec 2026 · MoHRE flag raised</p>}</article></div>
+      <div className="timeline"><span className="muted">11:30<br />GST</span><span className={`dot ${transfer?.status === 'Approved' ? '' : 'amber'}`} /><article className="event"><strong>{transfer?.status === 'Approved' ? 'Transfer Request (Approved)' : 'Transfer Request (Needs Review)'}</strong><div className="arabic-bubble"><div className="arabic" dir="rtl">{transfer?.message_ar}</div><div className="gloss" dir="ltr">EN: {transfer?.gloss_en}</div></div><p className="muted">Requested by Amal Al-Mansoori (<bdi dir="ltr">EMP-1042</bdi>) · PDPL Notice signed · Arabic copy pending native review.</p>{transfer?.status === 'Approved' && <p data-testid="gst-receipt">GST receipt {transfer.receipt_at ?? receiptAfterRequest(transfer.requested_at ?? TRANSFER_REQUEST_GST)} · 31 Dec 2026 · MoHRE flag raised</p>}</article></div>
       <div className="timeline"><span className="muted">12:05<br />GST</span><span className={`dot ${alertD ? 'amber' : ''}`} /><article className="event alert"><strong>Compliance Alert</strong><p>{alertD ? `Supervisor Ratio: ${headsD} Residents : ${campD.supervisors_assigned} Supervisors (${campD.supervisors_assigned ? Math.round(headsD / campD.supervisors_assigned) : 0}:1) exceeds statutory 200:1. Recommendation: Assign 3rd Supervisor.` : `Supervisor Ratio: ${headsD} Residents : ${campD.supervisors_assigned} Supervisors (${campD.supervisors_assigned ? Math.round(headsD / campD.supervisors_assigned) : 0}:1) is within the 200:1 review line.`}</p><StatusPill status={alertD ? 'Review' : 'Verified'} /></article></div>
     </>
   )
@@ -535,7 +536,7 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         <div className="checkline">✓ Bed Density: 3.8 m²/bed (Compliant)</div>
         <div className="checkline">✓ Room Capacity: 3/4 Occupied (Available)</div>
         <div className="checkline">{transfer.mohre_sync_flag ? '✓' : '●'} MoHRE Accommodation Registry Update</div>
-        {transfer.status === 'Approved' && <p data-testid="mohre-flag">MoHRE flag raised · GST receipt 10:31 GST · 31 Dec 2026</p>}
+        {transfer.status === 'Approved' && <p data-testid="mohre-flag">MoHRE flag raised · GST receipt {transfer.receipt_at ?? receiptAfterRequest(transfer.requested_at ?? TRANSFER_REQUEST_GST)} · 31 Dec 2026</p>}
         <div className="event"><strong>Audit Trail</strong><p>Initiated by: Site Manager (Downtown Facade)</p><p>Timestamp: 11:30:14 GST · 31 Dec 2026</p><p>Reason: {transfer.reason}</p></div>
         <button className="secondary" data-testid="assign-supervisor" onClick={() => act(async () => { await props.repo.assignSupervisor(props.actor, 'CAMP-D', 3) })}>Assign 3rd supervisor</button>
         <button className="cta" data-testid="approve-transfer" disabled={transfer.status !== 'Pending'} onClick={() => act(async () => { await props.repo.approveTransfer(props.actor, transfer.id) })}>{transfer.status === 'Pending' ? 'Approve & Update MoHRE →' : 'Transfer approved'}</button>

@@ -4,7 +4,7 @@ export function Kpi({ label, value, sub, icon, series }: { label: string; value:
     <article className="card kpi">
       <div className="kpi-label"><span className="kpi-icon" aria-hidden="true"><KpiIcon name={icon} /></span><span>{label}</span></div>
       <div>
-        <div className="num tabular-nums">{value}</div>
+        <div className="num tabular-nums"><bdi dir="ltr">{value}</bdi></div>
         <div className="muted">{sub}</div>
       </div>
       {points && (

@@ -117,6 +117,8 @@ export interface Transfer {
   reason: string
   message_ar: string
   gloss_en: string
+  requested_at?: string
+  receipt_at?: string
 }
 
 export interface Timesheet {

@@ -269,6 +269,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
       reason: 'Site trade reassignment',
       message_ar: 'ممكن تحويلي إلى سكن القوز ب لقرب موقع العمل؟',
       gloss_en: 'Could you transfer me to Al Quoz Camp B closer to work site?',
+      requested_at: '2026-12-31T11:30:14+04:00',
     },
   ]
   for (let i = 0; i < 3; i++) {

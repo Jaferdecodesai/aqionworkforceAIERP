@@ -17,6 +17,15 @@ export function daysBetween(fromIso: string, toIso: string): number {
   return Math.round((to - from) / 86_400_000)
 }
 
+export const TRANSFER_REQUEST_GST = '2026-12-31T11:30:14+04:00'
+
+export function receiptAfterRequest(requestIso: string, minutesLater = 40): string {
+  const at = new Date(Date.parse(requestIso) + minutesLater * 60_000)
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: DEMO_TIMEZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(at)
+  const pick = (type: string) => parts.find((part) => part.type === type)?.value ?? '00'
+  return `${pick('hour')}:${pick('minute')}:${pick('second')} GST`
+}
+
 export function addDays(iso: string, days: number): string {
   const t = Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000
   return new Date(t).toISOString().slice(0, 10)

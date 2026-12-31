@@ -43,10 +43,10 @@ export function OverviewPage(props: {
             <div className="hero-copy">
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <div className="micro">TOTAL ACTIVE WORKFORCE</div>
-                <span className="glass">+{((props.snap.attendancePresentToday / Math.max(props.active, 1)) * 100).toFixed(1)}% attendance</span>
+                <span className="glass" data-testid="attendance-kpi">+<bdi dir="ltr">{((props.snap.attendancePresentToday / Math.max(props.snap.employees.length, 1)) * 100).toFixed(1)}%</bdi> attendance</span>
               </div>
-              <div className="hero-num tabular-nums">{formatCount(props.active)}</div>
-              <div className="hero-sub">{formatCount(props.snap.attendancePresentToday)} present today</div>
+              <div className="hero-num tabular-nums"><bdi dir="ltr">{formatCount(props.active)}</bdi></div>
+              <div className="hero-sub"><bdi dir="ltr">{formatCount(props.snap.attendancePresentToday)}</bdi> present today · <bdi dir="ltr">{formatCount(props.snap.employees.length)}</bdi> headcount</div>
             </div>
             <div className="hero-tools">
               <button className="period-pill">Last 30 days ▾</button>
@@ -58,11 +58,11 @@ export function OverviewPage(props: {
               <span key={days[i]} className={`bar ${days[i] === '2026-12-30' ? 'on' : ''}`} style={{ height: `${Math.max(22, Math.round((count / Math.max(maxBar, 1)) * 100))}%` }} />
             ))}
           </div>
-          <div className="tooltip">{formatCount(present)} present<br />{formatDubaiShort('2026-12-30')}</div>
+          <div className="tooltip"><bdi dir="ltr">{formatCount(present)}</bdi> present<br />{formatDubaiShort('2026-12-30')}</div>
         </article>
         <article className="hero hero-grid">
           <div className="micro">PENDING APPROVALS</div>
-          <div className="hero-num" data-testid="pending-count">{props.pendingCount} <span style={{ fontSize: 22, fontWeight: 400 }}>pending</span></div>
+          <div className="hero-num" data-testid="pending-count"><bdi dir="ltr">{props.pendingCount}</bdi> <span style={{ fontSize: 22, fontWeight: 400 }}>pending</span></div>
           <div className="deck">
             <div className="deck-back" />
             <div className="deck-mid" />
@@ -94,13 +94,13 @@ export function OverviewPage(props: {
                 <div className="activity-name"><strong>{row.actor}</strong></div>
                 <div className="activity-action"><span className="activity-desc">{description}</span>{amount && <span className="activity-amount"> · {amount}</span>}</div>
                 <StatusPill status={row.status} />
-                <div className="muted">{row.at} ›</div>
+                <div className="muted"><bdi dir="ltr">{row.at}</bdi> ›</div>
               </div>
             )
           })}
         </article>
         <div className="kpi-grid">
-          <Kpi icon="camp" label="Camp Capacity" value={`${beds ? ((occupied / beds) * 100).toFixed(1) : '0'}%`} sub="Occupied beds" series={props.snap.camps.map((c) => c.capacity_beds)} />
+          <Kpi icon="camp" label="Camp Capacity" value={`${beds ? ((occupied / beds) * 100).toFixed(1) : '0'}%`} sub="Occupied beds / camp beds" series={props.snap.camps.map((c) => c.capacity_beds)} />
           <Kpi icon="site" label="Sites Active" value={formatCount(props.snap.settings.site_count)} sub="100% operational" series={props.snap.sites.map((_, i) => i + 1)} />
           <Kpi icon="wps" label="WPS Ready" value={`${((props.ready / props.snap.employees.length) * 100).toFixed(1)}%`} sub={`${formatCount(props.ready)} / ${formatCount(props.snap.employees.length)} staff`} />
           <Kpi icon="pdc" label="PDC Vault" value={formatAedCompact(props.vault.amountFils)} sub={`${props.vault.count} cheques held`} series={props.snap.pdcs.filter((p) => p.state === 'Held' || p.state === 'Deposited').map((p) => p.amount_fils)} />
