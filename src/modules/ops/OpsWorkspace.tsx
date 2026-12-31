@@ -138,8 +138,15 @@ export function OpsWorkspace(props: {
         </section>
         <aside className="inspector">
           <div className="sheet-handle" aria-hidden="true" />
-          <button type="button" className="mobile-back" onClick={() => setPane('canvas')}>{t(locale, '← Detail')}</button>
-          <button type="button" className="mobile-only chip" onClick={() => setPane('inspector')}>{t(locale, 'Inspect details ⌃')}</button>
+          <div className="sheet-header">
+            <button type="button" className="sheet-icon" aria-label={t(locale, 'Back to detail')} onClick={() => setPane('canvas')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={locale === 'ar' ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} /></svg>
+            </button>
+            <h2>{t(locale, 'Decision Inspector')}</h2>
+            <button type="button" className="sheet-icon" aria-label={t(locale, 'Close inspector')} onClick={() => setPane('queue')}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
           <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} selected={props.selected} setSelected={props.setSelected} actor={props.actor} repo={props.repo} act={act} locale={locale} />
         </aside>
       </div>
@@ -860,9 +867,14 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
           const canRenew = Boolean(focusDoc && (focusDoc.status === 'Review' || focusDoc.status === 'Missing' || (focusDoc.expiry_date != null && daysBetween(DEMO_TODAY, focusDoc.expiry_date) <= 30 && focusDoc.status !== 'Verified')))
           return (
             <>
-              <ul className="expiry-list">
-                {workerDocs.map((d) => <li key={d.id}>{t(locale, d.doc_type)} · {t(locale, d.status)} · {d.expiry_date ? <bdi dir="ltr">{formatDubaiShort(d.expiry_date)}</bdi> : t(locale, 'No expiry')}</li>)}
-              </ul>
+              <div className="doc-rows">
+                {workerDocs.map((d) => (
+                  <div className="doc-row" key={d.id}>
+                    <span>{t(locale, d.doc_type)}</span>
+                    <span className="doc-row-value"><bdi dir="ltr">{t(locale, d.status)}</bdi>{d.expiry_date ? <> · <bdi dir="ltr">{formatDubaiShort(d.expiry_date)}</bdi></> : <> · {t(locale, 'No expiry')}</>}</span>
+                  </div>
+                ))}
+              </div>
               {focusDoc ? <p data-testid="renew-status">{focusDoc.doc_type} · {focusDoc.status} · renew +2 years</p> : <p data-testid="renew-status">{t(locale, 'No document due for this worker')}</p>}
               <button className={canRenew ? 'cta' : 'secondary'} data-testid="renew-visa" disabled={!canRenew} onClick={() => focusDoc && canRenew && act(async () => { await props.repo.renewDocument(props.actor, focusDoc.id, '2028-12-31') })}>{t(locale, 'Verify/Renew Document')}</button>
             </>

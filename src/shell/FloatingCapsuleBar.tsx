@@ -43,7 +43,7 @@ export function FloatingCapsuleBar(props: {
         ))}
       </nav>
       <div className="pill utils">
-        <button type="button" className={`sandbox ${props.offlineQueued ? 'offline' : ''}`} aria-label={t(ar ? 'ar' : 'en', 'Demo Sandbox · Sample data')} onClick={props.onPersona}><i /><span className="sandbox-full">{props.offlineQueued ? `${t(ar ? 'ar' : 'en', 'Offline')} (${props.offlineQueued} ${t(ar ? 'ar' : 'en', 'queued')})` : t(ar ? 'ar' : 'en', 'Demo Sandbox · Sample data')}</span><span className="sandbox-short">{props.offlineQueued ? t(ar ? 'ar' : 'en', 'Offline') : t(ar ? 'ar' : 'en', 'Demo')}</span></button>
+        <button type="button" className={`sandbox ${props.offlineQueued ? 'offline' : ''}`} aria-label={t(ar ? 'ar' : 'en', 'Demo Sandbox · Sample data')} onClick={props.onPersona}><i /><span className="sandbox-full">{props.offlineQueued ? `${t(ar ? 'ar' : 'en', 'Offline')} (${props.offlineQueued} ${t(ar ? 'ar' : 'en', 'queued')})` : t(ar ? 'ar' : 'en', 'Demo Sandbox · Sample data')}</span><span className="sandbox-short">{props.offlineQueued ? `${t(ar ? 'ar' : 'en', 'Offline')} (${props.offlineQueued})` : t(ar ? 'ar' : 'en', 'Sandbox')}</span></button>
         <button className="icon-btn" aria-label="Toggle theme" onClick={props.onTheme}>{props.theme === 'light' ? '◐' : '☀'}</button>
         <button className="icon-btn" aria-label="Toggle Arabic" onClick={props.onLocale}>ع</button>
         <button className="avatar" aria-label="Open demo persona switcher" onClick={props.onPersona}>{props.initials}</button>
