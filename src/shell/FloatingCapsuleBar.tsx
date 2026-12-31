@@ -1,4 +1,5 @@
 import { Logo } from '../brand/Logo'
+import { t } from './i18n'
 
 const TABS = ['Overview', 'Workforce', 'Camps', 'Attendance', 'Payroll', 'Finance'] as const
 export type Tab = (typeof TABS)[number]
@@ -24,9 +25,10 @@ export function FloatingCapsuleBar(props: {
       <div className="pill brand-pill">
         <Logo variant="lockup" theme={props.theme} className="logo-lockup" />
         <Logo variant="mark" theme={props.theme} className="logo-mark" />
-        <button className="search-pill" onClick={props.onSearch}>
-          <span aria-hidden="true">⌕</span>
-          <span className="label">Search staff, camps, PDCs</span>
+        <span className="logo-word">AqionWorkforce</span>
+        <button className="search-pill" onClick={props.onSearch} aria-label="Open search">
+          <svg className="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16.5 20 20.5" /></svg>
+          <span className="label">{t(ar ? 'ar' : 'en', 'Search staff, camps, PDCs')}</span>
           <span className="kbd">⌘K</span>
         </button>
       </div>
@@ -36,7 +38,7 @@ export function FloatingCapsuleBar(props: {
         ))}
       </nav>
       <div className="pill utils">
-        <span className="sandbox"><i /> Demo Sandbox · Sample data</span>
+        <span className="sandbox" aria-label={t(ar ? 'ar' : 'en', 'Demo Sandbox · Sample data')}><i /><span className="sandbox-full">{t(ar ? 'ar' : 'en', 'Demo Sandbox · Sample data')}</span><span className="sandbox-short">{t(ar ? 'ar' : 'en', 'Demo')}</span></span>
         <button className="icon-btn" aria-label="Toggle theme" onClick={props.onTheme}>{props.theme === 'light' ? '◐' : '☀'}</button>
         <button className="icon-btn" aria-label="Toggle Arabic" onClick={props.onLocale}>ع</button>
         <button className="avatar" aria-label="Open demo persona switcher" onClick={props.onPersona}>{props.initials}</button>

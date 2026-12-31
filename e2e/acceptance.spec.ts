@@ -5,7 +5,7 @@ const base = 'http://127.0.0.1:4173'
 
 async function boot(page: Page, path = '/') {
   await page.goto(`${base}${path}`)
-  await expect(page.getByText('Demo Sandbox · Sample data')).toBeVisible({ timeout: 20000 })
+  await expect(page.locator('.sandbox')).toBeVisible({ timeout: 20000 })
 }
 
 async function persona(page: Page, label: string) {
@@ -14,12 +14,12 @@ async function persona(page: Page, label: string) {
 }
 
 async function decision(page: Page) {
-  const button = page.getByRole('button', { name: 'Decision', exact: true })
+  const button = page.getByRole('button', { name: /^(Decision|القرار)$/ })
   if (await button.isVisible()) await button.click()
 }
 
 async function evidence(page: Page) {
-  const button = page.getByRole('button', { name: 'Evidence', exact: true })
+  const button = page.getByRole('button', { name: /^(Evidence|التفاصيل)$/ })
   if (await button.isVisible()) await button.click()
 }
 
@@ -86,15 +86,18 @@ for (const width of [1440, 390] as const) {
       await page.getByRole('button', { name: 'Payroll', exact: true }).click()
       await persona(page, 'Payroll Officer')
       await decision(page)
+      await expect(page.getByTestId('lock-cards')).toBeDisabled()
+      await expect(page.getByTestId('payroll-exception')).toBeVisible()
+      await page.getByTestId('clear-payroll').click()
+      await expect(page.locator('.kpi').filter({ hasText: 'Blocked lines' })).toContainText('0')
+      await expect(page.getByTestId('lock-cards')).toBeEnabled()
       await page.getByTestId('lock-cards').click()
       await expect(page.getByTestId('lock-cards')).toContainText('Time cards locked')
       await page.getByTestId('run-payroll').click()
       await expect(page.getByTestId('run-state')).toContainText('Locked')
       await expect(page.getByText('Net payroll')).toBeVisible()
       await expect(page.locator('.kpi').filter({ hasText: 'Net payroll' })).not.toContainText('—')
-      await page.getByTestId('clear-payroll').click()
-      await expect(page.locator('.kpi').filter({ hasText: 'Blocked lines' })).toContainText('0')
-      await expect(page.getByTestId('ot-EMP-1042')).toContainText('fils')
+      await expect(page.getByTestId('ot-EMP-1042')).toContainText('AED')
       const downloads: Download[] = []
       page.on('download', (item) => downloads.push(item))
       await page.getByTestId('download-sif').click()
@@ -220,7 +223,7 @@ for (const width of [1440, 390] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'obsidian')
       await page.getByRole('button', { name: 'Toggle theme' }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-      for (const name of ['Overview', 'Toggle theme', 'Toggle Arabic', 'Attendance period']) {
+      for (const name of ['Overview', 'Toggle theme', 'Toggle Arabic', 'Export attendance']) {
         const box = await page.getByRole('button', { name, exact: true }).boundingBox()
         expect(box?.height ?? 0, name).toBeGreaterThanOrEqual(44)
         expect(box?.width ?? 0, name).toBeGreaterThanOrEqual(44)
@@ -243,13 +246,13 @@ for (const width of [1440, 390] as const) {
       await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: /^AE/ })).toBeVisible()
       await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: '+971' })).toBeVisible()
       await page.keyboard.press('Control+K')
-      await page.getByLabel('Search staff, camps, PDCs').fill('EMP-1042')
+      await page.getByLabel(/Search staff, camps, PDCs|ابحث عن الموظفين أو السكن أو الشيكات/).fill('EMP-1042')
       await expect(page.getByRole('button', { name: /EMP-1042/ })).toBeVisible()
       await page.keyboard.press('Enter')
-      await expect(page.getByRole('dialog', { name: 'Command search' })).toHaveCount(0)
+      await expect(page.getByRole('dialog', { name: /Command search|بحث الأوامر/ })).toHaveCount(0)
       await page.keyboard.press('Control+K')
-      await page.getByLabel('Search staff, camps, PDCs').fill('Sonapur')
-      const searchDialog = page.getByRole('dialog', { name: 'Command search' })
+      await page.getByLabel(/Search staff, camps, PDCs|ابحث عن الموظفين أو السكن أو الشيكات/).fill('Sonapur')
+      const searchDialog = page.getByRole('dialog', { name: /Command search|بحث الأوامر/ })
       await expect(searchDialog.getByRole('button', { name: 'Al Muhaisnah Camp A' })).toBeVisible()
       await expect(searchDialog.getByRole('button', { name: 'Al Quoz Camp B' })).toHaveCount(0)
       await page.keyboard.press('Escape')
