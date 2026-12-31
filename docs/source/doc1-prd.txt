@@ -1,0 +1,1528 @@
+   AqionWorkforce ERP — Document 1: Product
+   Requirements Document (PRD) & Live Demo
+   Specification
+   Standalone Proprietary Enterprise Product by AqionLabs FZ-LLC (2,500-Employee / 25-
+   System-User UAE Edition)
+
+
+
+   Executive Summary & Governance
+   This Product Requirements Document (PRD) is the authoritative engineering, regulatory, visual,
+   and deployment blueprint for building the working AqionWorkforce ERP Minimum Viable
+   Product (MVP) for a UAE enterprise operating 2,500 employees managed centrally by 25 back-
+   office system users. AqionWorkforce ERP is a 100% standalone, proprietary AqionLabs
+   enterprise software product engineered to replace multi-app Zoho deployments completely—
+   with zero Zoho subscriptions, zero per-employee licensing penalties, and zero proprietary
+   Deluge vendor lock-in.
+
+
+   It unifies all 10 workforce and site-operations requirements from the client brief—employee
+   database management, individual timesheets, daily work and task tracking, employee location
+   tracking, camp-wise allocation, camp-wise staff headcount and detailed reports, site-wise
+   manpower allocation and reporting, daily attendance/working hours/overtime tracking, inter-
+   camp and inter-site transfers, and customized consolidated dashboards—with all 39 ERP sub-
+   capabilities across the four modules in the Applicable ERP Modules specification (HR
+   Management, Payroll Management, Employee Self Service [ESS] Portal, and Financial
+   Accounting Management, including native PDF document and report output across every
+   module).
+
+
+   Visually, AqionWorkforce ERP adheres strictly to the AqionLabs Unified Dashboard UI/UX
+   Reference System V2.0, pairing the Mode A Light Bento Executive Overview (#EFF1F5) with
+   Mode B High-Density 3-Pane Operational Workspaces (#090B14 Obsidian Dark and #FAF9F7
+   Warm Alabaster), locally bundled bilingual English/Arabic RTL typography, and explicit Demo
+   Sandbox · Sample data framing. It ships ready for immediate deployment to a live Cloudflare
+   URL with a deterministic 2,500-employee bilingual UAE synthetic demo dataset.
+
+
+   Governance Summary
+Governance Field                                   Specification
+
+Product Name & Brand Lockup                        AqionWorkforce / ENTERPRISE ERP
+                                                   (AqionWorkforce ERP, standalone AqionLabs suite
+                                                   product)
+  Governance Field                                    Specification
+
+  Workforce & Operator Scale                          2,500 Active Employees managed by 25 Back-
+                                                      Office System Users + Free ESS Access for All
+                                                      2,500 Workers
+
+  Design System Standard                              AqionLabs Unified Dashboard UI/UX Reference
+                                                      V2.0 (Deep Emerald Product Identity Token Swap)
+
+  Regulatory Baseline (Dec 2026)                      UAE Federal Private Sector: FDL 33/2021 (as
+                                                      amended), MR 340/2026 WPS, MR 122/2026
+                                                      Camps, FDL 45/2021 PDPL, FDL 50/2022 PDCs
+
+  Cloud Hosting Architecture                          Cloudflare Workers with Static Assets
+                                                      (Recommended 2026 Cloudflare SPA Path;
+                                                      Legacy Pages Fallback Supported)
+
+  Demo & Production Persistence                       Profile 1: Deterministic Seed + Browser IndexedDB
+                                                      ($0/mo Free Tier) · Profile 2 / Prod: Hono Edge
+                                                      API + Cloudflare D1 SQLite + R2 Document Vault
+
+
+      Product Vision & MVP Engineering Success Targets
+Engineering & Product Metric       Target Threshold                     Verification Mechanism
+
+Initial 2,500-Employee Seed        < 150ms cold start into IndexedDB    Automated browser boot
+Hydration                                                               benchmark
+
+Global Cmd/Ctrl+K Bilingual        < 15ms across 2,500 staff, camps,    In-memory prefix index test
+Search Latency                     sites, PDCs
+
+2,500-Worker Monthly Payroll &     < 200ms off main thread (Web         Payroll Web Worker performance
+WPS .SIF Build                     Worker)                              test
+
+Table Virtualization Frame Rate    60 FPS scrolling (< 30 active        Chrome DevTools frame trace
+                                   DOM rows)                            across 2,500 rows
+
+Accounting & Statutory Precision   0.00 AED Trial Balance delta;        Automated unit suite (test:uae-
+                                   100% CBUAE SIF validity              engines)
+
+Sovereignty & Visual Parity        0 third-party font requests; 7/7     Network panel audit + responsive
+                                   AqionLabs V2.0 gates                 320–1720px sweep
+                        1. Product Positioning, Zoho Implementation Parity Blueprint &
+                        User Roles
+
+                        1.1 Why a Standalone AqionWorkforce ERP Replaces a Multi-App Zoho Stack
+                        UAE contracting, MEP, civil engineering, and facilities management enterprises operating 2,500
+                        employees under 25 back-office operators encounter severe architectural and financial friction
+                        when assembling an ERP from horizontal Zoho applications:
+
+
+                            ●​ Five-App Fragmentation: Meeting all 49 client requirements natively in Zoho requires
+                               stitching together five separate products—Zoho People (Core HR), Zoho Creator
+                               (custom Camp, Site, Task, Transfer, and PDC apps), Zoho Payroll UAE (Payroll & WPS),
+                               Zoho Books UAE (Financial Accounting), and Zoho Analytics (Consolidated BI)—each
+                               with separate data stores, sync scripts, user permissions, and upgrade cycles.
+                            ●​ Per-Employee Licensing Shock: Zoho One All-Employee pricing forces licensing all
+                               2,500 staff (AED 4,076,475/year), while even a segmented 5-app native Zoho stack still
+                               incurs AED 210,000 to AED 330,000/year in Zoho Payroll UAE per-employee list fees
+                               plus Zoho People non-login Employee Profile add-ons.
+                            ●​ Critical Functional & Technical Gaps: Zoho People Employee Profiles cannot log in for
+                               self-service; Zoho People's mobile app lacks offline mode and allowed overlapping time
+                               entries in independent reviews; Zoho Books UAE lacks native full-lifecycle UAE Post-
+                               Dated Cheque clearing journals; and Zoho Creator imposes per-user record ceilings
+                               (25K–250K records/user), strict API throttles (50 calls/user/minute, 6 concurrent calls/
+                               account), and proprietary Deluge script lock-in.
+
+
+                        AqionWorkforce ERP eliminates all of these defects by embedding every proven operational
+                        workflow natively inside one unified TypeScript-and-SQLite platform engineered specifically
+                        for UAE workforce-heavy enterprises—delivering 59% to 80% lower 3-year Total Cost of
+                        Ownership (detailed in Document 4).
+
+
+                        1.2 Zoho-to-AqionWorkforce ERP Native Implementation Blueprint
+                        Every proven mechanic studied across the Zoho ecosystem is engineered natively into
+                        AqionWorkforce ERP while resolving each platform limitation:
+
+
+                                   Proven Mechanics Incorporated                                               Native AqionWorkforce ERP
+Reference Zoho Module                                                    Structural Limitation Eliminated
+                                   into AqionWorkforce ERP                                                     Implementation
+
+Zoho People (Core HR,              Two-tier fast employee                Non-login Employee Profiles           Workforce & Attendance Tabs:
+Attendance & Offboarding)          onboarding (minimal mandatory         blocking ESS; 1,000/month Mail        All 2,500 workers get full ESS
+                                   fields + Excel/CSV column             Merge cap; no offline mobile app;     access via Employee ID + mobile
+                                   mapping, duplicate detection,         overlapping timesheet entries         OTP (no email required, zero add-
+                                   rule-code auto Employee IDs);         allowed; 5K–25K/day API caps          on fee); unlimited bilingual EN/AR
+                                   Department Tree hierarchy;                                                  Mail Merge PDFs; offline-capable
+                                   location-scoped working weeks,                                              supervisor muster-roll queue;
+                                   holidays & leave policies; Mail                                             hard overlap & 144h/3-week
+                                   Proven Mechanics Incorporated                                                  Native AqionWorkforce ERP
+Reference Zoho Module                                                      Structural Limitation Eliminated
+                                   into AqionWorkforce ERP                                                        Implementation
+
+                                   Merge HR letters; multi-modal                                                  timesheet blocker; built-in HR
+                                   attendance (Web/IP, Mobile GPS                                                 Case Help Desk
+                                   geofencing, Facial verification,
+                                   shared site-entrance Kiosk Mode,
+                                   Biometric hardware connectors);
+                                   configurable Resignation/
+                                   Termination/Deceased exit
+                                   blueprints with Notice Period
+                                   auto-status, reopenable dept
+                                   clearances, offboarding
+                                   document portal, auto-login
+                                   disable morning after LWD, HR-
+                                   partner duty reassignment, and
+                                   HR Help Desk SLA tickets
+
+Zoho Payroll UAE (Payroll, WPS &   Distinct Salary Components              Per-employee annual fee                Payroll Tab: Web Worker 2,500-
+Loans)                             (Fixed/Variable Earnings with pro-      explosion (AED 210K–330K/yr at         worker engine (< 200ms) with
+                                   rata toggle, Scheduled Earnings         2,500 staff); external sync friction   zero per-employee licensing cost;
+                                   auto-carried to F&F Settlement          with custom camp/site timesheets       direct time-card ingestion from
+                                   with override/skip, Benefits, One-                                             site muster-rolls; built-in MR
+                                   Time/Recurring Deductions,                                                     340/2026 85% gate, MOD-97
+                                   Formula Components, and                                                        IBAN validator, multi-bank/multi-
+                                   immutable One-Time Correction                                                  establishment .SIF export,
+                                   Components); Reporting Tags;                                                   bilingual PDF payslips, and atomic
+                                   Salary Revisions & New-Joinee                                                  GL posting
+                                   Arrears; Salary Withhold/Release
+                                   register; Bonus & Off-Cycle Runs;
+                                   Pay Run Approvals; native .SIF
+                                   generation inside pay run;
+                                   multiple MoHRE Establishment
+                                   IDs, multiple bank/exchange-
+                                   house SIFs, and multiple pay
+                                   frequencies (monthly/weekly);
+                                   ESS Loan EMI ledger; Rehire
+                                   continuity rules (completed F&F,
+                                   zero pending loans, new DOJ
+                                   after exit month); GPSSA/ADPF
+                                   pensions; Dec 2025 Al Etihad
+                                   Payments real-time WPS & Emirati
+                                   AED 6,000 minimum wage checks
+
+Zoho Creator (Custom Camps,        Multi-stage Blueprints (stages,         Per-user record limits (25K–250K/      Camps Tab & Blueprint Engine:
+Sites, Blueprints & Approvals)     transition conditions, mandatory        user); 50 calls/user/min & 6           Native 4-level Camp -> Block ->
+                                   evidence fields, built-in multi-level   concurrent-call throttle;              Room -> Bed spatial schema
+                                   Proven Mechanics Incorporated                                               Native AqionWorkforce ERP
+Reference Zoho Module                                                     Structural Limitation Eliminated
+                                   into AqionWorkforce ERP                                                     Implementation
+
+                                   approvals, Blueprint Analytics         proprietary Deluge lock-in; paid     enforcing MR 122/2026 density &
+                                   dwell-time tracking); rich custom      Customer Portal add-on               1:200 supervisor rules; 12-site
+                                   field types (Geo-Location,                                                  trade quota board; atomic camp/
+                                   Lookup, Formula, File Upload);                                              site transfers with MoHRE registry
+                                   scheduled automation jobs;                                                  flags; zero record/API throttles on
+                                   granular permission sets; field-                                            TypeScript + D1 SQLite
+                                   level PII encryption and immutable
+                                   audit trail
+
+Zoho Books UAE (Financial          AED-native Chart of Accounts &         No native full-lifecycle UAE Post-   Finance Tab: Append-only
+Accounting & VAT)                  per-party multi-currency ledgers;      Dated Cheque clearing/bouncing       double-entry kernel (reversals
+                                   5% UAE VAT returns & FTA tax           engine (forces workarounds or        only, period locks) + Native 6-
+                                   invoices; 9% UAE Corporate Tax         paid 3rd-party add-ons); 10,000      State UAE PDC Register
+                                   awareness (> AED 375K profit);         API calls/day ceiling                (Received/Issued/Deposited/
+                                   recurring client retainer invoicing;                                        Cleared/Bounced Pre- & Post-
+                                   Sales & Purchase Approval                                                   Deposit/Replaced) + Security
+                                   Workflows; Manual Journals;                                                 Cheques tracking, batch deposit
+                                   Petty Cash & Undeposited Funds                                              slips, 6-month stale alerts, and
+                                   reconciliation; Bank                                                        auto-JVs
+                                   Reconciliation; immutable closed-
+                                   period locking; phased FTA PINT
+                                   AE Peppol E-Invoicing readiness
+                                   (Jan 2027 >= AED 50M revenue)
+
+Zoho Analytics (Executive BI &     Cross-module consolidated KPIs,        Separate paid BI subscription and    Overview Tab (Mode A Bento):
+Reporting)                         drill-down interactive dashboards,     connector sync lag between HR,       Real-time AqionLabs V2.0
+                                   custom filtered report views, full     Ops, Payroll, and Finance            Executive Overview (#EFF1F5)
+                                   Arabic RTL support, PDF/CSV                                                 with 30-day lollipop telemetry, 3-
+                                   white-label exports                                                         layer review deck, activity stream,
+                                                                                                               2x2 sparkline KPIs, and instant
+                                                                                                               cross-module drill-down
+
+
+                        1.3 System User Roles (25 Back-Office Operators) & Free 2,500-Worker ESS
+                        Access
+                        All 25 back-office seats operate under least-privilege Role-Based Access Control (RBAC).
+                        Every one of the 2,500 employees receives built-in ESS Portal access authenticated via
+                        Employee ID and mobile OTP at zero incremental seat cost. In the MVP demo, clicking the
+                        operator avatar or the Demo Sandbox · Sample data pill opens an instant Demo Persona
+                        Switcher covering all 7 back-office roles plus a live ESS Employee View.
+                               Authorized Tabs & Operational
+RBAC Role         Seat Count
+                               Permissions
+
+Super Admin       2            Full access across all 6 tabs,
+                               RBAC & Blueprint configuration,
+                               UAE statutory rules, custom
+                               fields, and one-click Demo Reset
+
+HR Manager        3            Full CRUD in Workforce
+                               (employees, bulk CSV import,
+                               docs, role changes, mail-merge
+                               letters, exit/clearance, final
+                               settlement, re-join, circulars, HR
+                               help desk); read Camps &
+                               Attendance
+
+Camp Supervisor   5            Assigned camp scope in Camps
+                               (room/bed allocation, MR
+                               122/2026 checklists, headcount
+                               reports, initiate/receive camp
+                               transfers, camp petty cash
+                               voucher submission)
+
+Site Manager      6            Assigned site scope in Camps &
+                               Attendance (site manpower
+                               quotas, daily work/task tracking,
+                               geofence verification, bulk
+                               muster-roll/kiosk mode,
+                               timesheets, L1 OT approval)
+
+Payroll Officer   3            Full access to Payroll &
+                               Attendance (time cards, salary
+                               components/formulas/
+                               corrections, advances/loans,
+                               monthly & off-cycle runs, MR
+                               340/2026 validation, multi-bank
+                               WPS .SIF, PDF payslips); read-
+                               only Workforce
+
+Accountant        4            Full access to Finance (COA,
+                               journals/reversals, payments/
+                               receipts, petty cash approval &
+                               reconciliation, bank rec, AP/AR, 6-
+                               state PDC lifecycle & security
+                               cheques, Daybook/TB/P&L/BS);
+                               read-only Payroll GL summaries
+                                                                                              Authorized Tabs & Operational
+                 RBAC Role                             Seat Count
+                                                                                              Permissions
+
+                 Executive Viewer                      2                                      Read-only access to Overview
+                                                                                              Bento dashboard, Blueprint
+                                                                                              Analytics, consolidated PDF/CSV
+                                                                                              packs, and executive override on
+                                                                                              escalated settlements/transfers
+
+                 ESS Employee Portal (Included         All 2,500                              Switches top shell into lightweight
+                 Free)                                                                        bilingual ESS Portal (Employee
+                                                                                              Profile, Payslips, Loan EMI
+                                                                                              Ledger, Leave/Loan/Ticket/OT
+                                                                                              Requests, Timesheets,
+                                                                                              Onboarding/Exit Forms, HR
+                                                                                              Circulars) via Employee ID + OTP
+
+
+
+                         2. Consolidated Functional Scope: MVP Boundary vs. Production
+                         Cutover
+                                    Client Brief & ERP Module            Working Cloudflare MVP Scope           Production Enterprise Cutover
+Domain
+                                    Capabilities                         (Interactive Demo)                     Scope
+
+1. Workforce & HR Management        Employee DB (2,500), Employee        Virtualized 2,500-employee             Cloudflare D1/R2 encrypted
+                                    Info & Documents, Document           bilingual master with full CRUD,       document vault; Emirates ID &
+                                    Expiry Reminders, Missing            CSV column-mapped bulk import          Passport OCR scanning;
+                                    Documents Tracking, Leave            & rule-code Employee ID                automated WhatsApp/SMS/email
+                                    Management, Final Settlement,        generation; Department Tree;           expiry reminders; UAE Pass digital
+                                    Role Change, Clearance List,         90/60/30/0-day expiry alerts;          signatures; Alumni record portal
+                                    Warning/Appreciation Letters,        missing-docs matrix; role/salary
+                                    Employee Re-Join, HR Reports         revisions; unlimited bilingual Mail
+                                    [PDF]                                Merge Warning & Appreciation
+                                                                         PDFs; configurable Resignation/
+                                                                         Termination/Deceased 4-dept
+                                                                         Clearance List; FDL 33/2021
+                                                                         Gratuity calculator; Re-Join with
+                                                                         F&F/loan guard; HR Help Desk
+                                                                         queue; CSV & PDF report packs
+
+2. Camps, Sites, Tasks &            Camp-wise allocation, Camp-wise      5-camp hierarchical register           Native iOS/Android supervisor
+Location                            staff headcount & detailed           (Camp -> Block -> Room -> Bed)         app with offline sync queue &
+                                    reports, Site-wise manpower          enforcing MR 122/2026 density &        background geofence SDK;
+                                    allocation & reporting, Daily work   1:200 supervisor rules; 12-site        scheduled MoHRE
+                                    & task tracking, Employee location   trade quota board; daily site task     accommodation registry export/
+                                    tracking, Camp & work-location       & crew log; PDPL shift-locked          API sync; QR bed-check audits
+                                    transfers                            geofence GPS evidence view;
+                                  Client Brief & ERP Module            Working Cloudflare MVP Scope          Production Enterprise Cutover
+Domain
+                                  Capabilities                         (Interactive Demo)                    Scope
+
+                                                                       Blueprint-governed atomic Camp/
+                                                                       Site transfer workflow with live
+                                                                       headcount recount & PDF reports
+
+3. Attendance, Timesheets & ESS   Daily attendance, working hours &    Bulk site muster-roll, shared site-   Physical ZKTeco/Hikvision facial-
+Portal                            overtime tracking, Individual        entrance Kiosk Mode simulation &      recognition turnstile middleware;
+                                  employee timesheets; ESS Portal:     biometric CSV import; shift           production mobile PWA for all
+                                  Employee Profile, Payroll, Leave/    rosters & attendance                  2,500 workers authenticated via
+                                  Loan Requests, Timesheets,           regularization; task-linked           Employee ID + UAE SMS/
+                                  Ticket/Overtime Requests,            individual timesheets blocking        WhatsApp OTP
+                                  Onboarding/Exit Forms, HR            overlaps; UAE OT engine (Day/
+                                  Circulars [PDF]                      Night/Rest/Holiday + Ramadan
+                                                                       toggle + 144h/3-wk cap); full
+                                                                       interactive ESS Portal (Employee
+                                                                       Profile, Payslips, Loan EMI ledger,
+                                                                       Leave/Loan/Ticket/OT requests,
+                                                                       Onboarding/Exit forms, HR
+                                                                       Circulars with PDF & read
+                                                                       receipts)
+
+4. Payroll & WPS Engine           Salary Time Cards, Component         Full component builder (Fixed/        Encrypted UAE bank Host-to-Host
+                                  Management, Salary Structure,        Variable, Pro-rata, Scheduled         SFTP WPS submission (ENBD,
+                                  Allowance/Deduction, Advance         Earnings, Benefits, Deductions,       Mashreq, DIB, Emirates Islamic);
+                                  Management, WPS Generation,          Formula & Correction                  Al Etihad Payments real-time WPS
+                                  Monthly Payroll, Payslips,           Components, Reporting Tags);          API connector; exchange-house
+                                  Attendance Management, Payroll       Loan/Advance EMI schedules;           salary card reconciliation
+                                  Reports [PDF]                        Salary Revisions/Arrears & Salary
+                                                                       Withhold register; Bonus & Off-
+                                                                       Cycle Runs; Web Worker 2,500-
+                                                                       staff Monthly Payroll run (<
+                                                                       200ms); MR 340/2026 85% gate
+                                                                       & Emirati AED 6,000 check; multi-
+                                                                       bank/multi-establishment
+                                                                       CBUAE .SIF export with MOD-97
+                                                                       IBAN validator; bilingual PDF
+                                                                       Payslips & statutory reports; one-
+                                                                       click Finance GL post
+
+5. Financial Accounting & PDCs    Chart of Accounts, Journal           IFRS-aligned UAE COA (5% VAT,         UAE Open Banking automated
+                                  Entries, Payments, Receipts, Petty   9% Corporate Tax readiness,           bank feeds; FTA PINT AE Peppol
+                                  Cash, Bank Reconciliation,           Payroll Clearing, EOSB Provision,     E-Invoicing via Accredited Service
+                                  Accounts Payable/Receivable,         PDC accounts); immutable              Provider (mandatory Jan 2027 for
+                                  PDC Management, Daybook, Trial       double-entry Journals (reversals      >= AED 50M revenue); automated
+                                                                       & period lock); Sales/Purchase
+                                   Client Brief & ERP Module            Working Cloudflare MVP Scope         Production Enterprise Cutover
+Domain
+                                   Capabilities                         (Interactive Demo)                   Scope
+
+                                   Balance, Profit & Loss, Balance      approvals; Payments/Receipts &       cheque-leaf printing & OCR
+                                   Sheet [PDF]                          recurring retainers; Camp/Site       cheque scanning
+                                                                        Petty Cash & Undeposited Funds
+                                                                        reconciliation; Bank
+                                                                        Reconciliation; AP/AR aging;
+                                                                        native 6-state UAE PDC Register
+                                                                        + Security Cheques with auto-JVs
+                                                                        & 6-month stale alerts; live
+                                                                        Daybook, TB, P&L, BS + CSV/PDF
+                                                                        export
+
+6. Dashboards & Consolidated BI    Customized dashboards &              Mode A AqionLabs Bento               Scheduled executive WhatsApp/
+                                   consolidated reports                 Executive Overview (30-day           email daily manpower & cash-flow
+                                                                        lollipop telemetry, 3-layer review   digests; multi-entity consolidated
+                                                                        deck, Recent Activity feed, 2x2      holding-company views
+                                                                        micro-KPI sparklines); Blueprint
+                                                                        dwell-time analytics; custom
+                                                                        saved filter views & consolidated
+                                                                        PDF/CSV packs
+
+
+                       2.1 Detailed Functional Specifications Across Modules
+
+                       Module 1: Workforce and HR Management (Workforce Tab)
+                       The Employee Master maintains every statutory UAE identifier required across HR, WPS, and
+                       accommodation workflows: immutable Employee ID (EMP-XXXX), Full Name (English and
+                       Arabic), Nationality (identifying UAE/GCC nationals for GPSSA/ADPF pension and Emirati AED
+                       6,000 minimum wage rules), Gender, Date of Birth, 14-digit MoHRE Person ID (left zero-padded
+                       for WPS—distinct from Emirates ID and passport), Emirates ID (784-YYYY-NNNNNNN-C),
+                       Passport Number, Residency Visa File Number, Labour Card Number, Trade/Designation,
+                       Department & Department Tree hierarchy, Reporting Manager, Emirate/Location Policy Group
+                       (working week, holidays, statutory fields), Camp/Room/Bed assignment, Work Site assignment,
+                       Fixed-Term Contract Start/End Dates (per FDL 33/2021 as amended by FDL 14/2022),
+                       Probation End Date (capped at 6 months, once per employer), Bank Routing Code/IBAN, and
+                       Lifecycle Status (Active, Probation, On Leave, Notice Period, Suspended, Exited, Re-
+                       Joined).
+
+
+                       Onboarding supports single-record creation and Bulk Excel/CSV Import with downloadable
+                       templates, interactive column mapping, duplicate detection, department/manager assignment,
+                       and Rule-Code Automated Employee ID Generation. Document Expiry Reminders auto-
+                       bucket documents into Expired (Blocked), 0-30 Days (Review), 31-60 Days, and 61-90 Days
+                       across Passport, Visa, Emirates ID, Labour Card, Medical Fitness, and Site HSE certificates.
+                       Missing Documents Tracking audits every worker against a 7-document onboarding checklist
+(Signed MoHRE Contract, Passport Scan, Visa Copy, Emirates ID, Medical Fitness, IBAN/Salary
+Card Proof, Signed PDPL GPS Notice).
+
+
+Lifecycle changes execute on a Blueprint State Machine with transition guards and immutable
+audit logs:
+
+
+    ●​ Role Change: Captures effective date, prior/new designation and site, and optional
+        Basic/Allowance revision without altering historical payslips.
+    ●​ Warning & Appreciation Letters: Unlimited bilingual EN/AR Mail Merge PDFs archived
+        to the employee timeline with GST timestamps.
+    ●​ Exit & Clearance List: Configurable workflows for Resignation, Termination, and
+        Deceased records; auto-sets status to Notice Period; enforces 4-department digital
+        clearance (Site Manager: tools/PPE; Camp Supervisor: room/locker/bed release; HR:
+        visa/EID cancellation; Finance: petty cash/advance recovery) with reopenable
+        clearances, HR-partner duty reassignment, Experience/Relieving letter portal access,
+        and auto-login disable the morning after LWD.
+    ●​ Employee Re-Join: Requires completed F&F settlement, zero pending loans, and a new
+        DOJ strictly after the termination month, preserving historical linkage while starting a
+        fresh continuous-service gratuity tenure.
+    ●​ HR Help Desk: Tracks worker grievances and certificate requests with category owners
+        and SLA clocks.
+
+Module 2: Camps, Site Manpower Allocation, Daily Tasks, Location Tracking & Transfers
+(Camps Tab)
+Camp allocation enforces a 4-level spatial register (Camp -> Building/Block -> Room -> Bed)
+storing Emirate jurisdiction, MoHRE Registration ID, room square meterage, maximum bed
+capacity, assigned Accommodation Supervisors, and the facility inspection checklist mandated
+by Ministerial Resolution No. 122 of 2026 (People of Determination & sick/injured facilities,
+elevators/ventilation, free internet, multilingual worker rights & OHS notices, secure lockers,
+24-hour CCTV). Guardrails block any room allocation dropping sleeping space below
+jurisdiction minimums (3.7 m2/person in Dubai Municipality; 3.0 m2/person federally,
+configurable per emirate) and raise a Review alert whenever resident-to-supervisor ratio
+exceeds 200:1.
+
+
+Site-wise Manpower Allocation maps active project sites against planned trade quotas
+(Electricians, Masons, HVAC Technicians, Steel Fixers, Plumbers, Helpers), surfacing real-time
+shortages/surpluses across 12 sites. Daily Work & Task Tracking lets Site Managers create
+daily work orders per site (task code, trade, scope, assigned crew, planned vs. completed %,
+supervisor remarks, receipt evidence) linked directly to timesheets.
+
+
+Employee Location Tracking captures geofenced check-in/out evidence (latitude,
+longitude, accuracy_m, distance_from_site_m, timestamp_gst) strictly inside active
+shift windows per UAE PDPL (FDL 45/2021) proportionality mandates. In-radius punches mark
+Verified; out-of-radius punches route to Review. Employee Transfers execute via atomic
+Blueprint approval: decrementing source room occupancy, releasing the previous bed,
+allocating the destination bed (blocking on capacity/density violation), updating site
+deployment, writing an immutable receipt, and flagging MoHRE Accommodation Registry
+Update Required.
+
+
+Module 3: Daily Attendance, Timesheets, Overtime & ESS Portal (Attendance Tab)
+Daily Attendance unifies bulk site muster-roll confirmation (with offline-capable supervisor
+caching), shared-device site-entrance Kiosk Mode simulation, IP-restricted web check-in,
+mobile GPS geofenced check-in, and biometric CSV/API import. Roster Management
+configures shift definitions, rotations, breaks, and shift allowances alongside Attendance
+Regularization approvals. Individual Employee Timesheets allocate daily hours against sites
+and tasks across Regular, Daytime OT, Night OT, and Rest/Holiday buckets while strictly
+blocking overlapping time entries. Leave Management enforces FDL 33/2021 accruals (Annual
+Leave: 30 calendar days/yr after 1 yr, 2 days/mo between 6 and 12 months, max 2-yr deferral;
+Sick Leave: 15d full / 30d half / 45d unpaid post-probation; Maternity: 45d full + 15d half;
+Parental: 5 paid working days within 6 months).
+
+
+The ESS Portal (/ess, included free for all 2,500 staff) enables workers to view Employee
+Profile, download bilingual Payslips, inspect their Loan & Advance EMI Ledger (Loan No.,
+Disbursement Date, Monthly EMI, Repaid Amount, Remaining Balance, Next Installment Date,
+Closing Date, repayment history), submit Leave/Loan Requests, Timesheets, and Ticket/
+Overtime Requests (native Arabic + English gloss), complete digital Onboarding/Exit Forms, and
+acknowledge bilingual HR Circulars (PDF + read receipt).
+
+Module 4: Monthly Payroll & UAE WPS Generation (Payroll Tab)
+Component Management and Salary Structure cleanly isolate Basic Wage from Housing,
+Transport, Food, and Site Allowances so overtime, holiday premiums, and gratuity never inflate
+on gross salary. Supported component types include Fixed/Variable Earnings (pro-rata toggle),
+Scheduled Earnings (auto-pulled into F&F with override/skip), Benefits, One-Time/Recurring
+Deductions, Formula Components, Reporting Tags (camp/site/project), and immutable One-
+Time Correction Components. Allowance/Deduction and Advance Management support Salary
+Revisions & Arrears (including new-joinee arrears), Salary Withhold/Release, Bonus & Off-Cycle
+Runs, and Loan/Advance EMI schedules.
+
+
+Monthly Payroll processes all 2,500 workers in a Web Worker (< 200ms) with multi-level Pay
+Run Approvals, running a mandatory MR 340/2026 Compliance Gate verifying the 85% net
+transfer floor, Emirati AED 6,000 minimum wage, 14-digit MoHRE Person IDs, 9-digit CBUAE
+routing codes, and MOD-97 IBAN checksums. Multi-Establishment, Multi-Bank & Multi-
+Frequency WPS Generation partitions separate .SIF files per MoHRE Establishment ID, agent
+bank/exchange house, and pay schedule (monthly vs. weekly), generates bilingual PDF
+Payslips and statutory reports (Salary Details, F&F, Gratuity Liability, GPSSA/ADPF Social
+Security, Deductions, Loans, Salary Revisions, Salary Withhold, Payroll Journal), and executes
+one-click Post Payroll to Finance.
+                           Module 5: Financial Accounting Management & UAE PDC Engine (Finance Tab)
+                           Embeds an IFRS-aligned UAE double-entry accounting kernel enforcing Sum(Debits) =
+                           Sum(Credits) and Assets = Liabilities + Equity. Pre-configured Chart of Accounts
+                           spans Assets (1xxx), Liabilities (2xxx), Equity (3xxx), Revenue (4xxx), Direct Manpower Costs
+                           (5xxx), and Operating Expenses (6xxx), including dedicated control accounts: 1003 PDC
+                           Receivable, 1004 PDC Held - Security Deposit, 2001 Security Deposits Payable,
+                           2003 PDC Payable, 1105 VAT Input (5%), 2105 VAT Output (5%), 2200 Payroll
+                           Clearing, and 2300 EOSB Gratuity Provision. Journal Entries are append-only once
+                           posted (reversals only; locked periods block backdated edits).
+
+
+                           Payments & Receipts settle AP supplier bills and AR client invoices with 5% UAE VAT, FTA tax-
+                           invoice PDFs, per-party multi-currency ledgers, Sales/Purchase Approval Workflows, recurring
+                           retainers, 9% Corporate Tax awareness (> AED 375K profit), and 30/60/90+ aging. Petty Cash
+                           manages camp/site imprest funds with custodian ceilings and Petty Cash & Undeposited
+                           Funds Reconciliation. Bank Reconciliation matches bank-account ledger lines against
+                           statement imports. PDC Management governs received and issued Post-Dated Cheques across
+                           6 commercial states (Held, Deposited, Cleared, Bounced - Pre-Deposit, Bounced -
+                           Post-Deposit, Replaced / Returned) plus Security Cheques (blocked from lodgement and
+                           excluded from cash forecasts), batch deposit slips, bounce-fee recovery, 6-month stale alerts,
+                           and automated double-entry journals. Daybook, Trial Balance, Profit & Loss, and Balance Sheet
+                           compute live and export to CSV/PDF.
+
+
+                           2.2 Build-Ready Functional Requirements Matrix (FR-IDs)
+FR ID       Module / Tab              Requirement Capability               Input / Trigger                      Business Rules & Validation          Persisted Output & Export
+
+FR-OVR-01   Overview                  Executive Bento Telemetry & 2x2      Live state aggregation on boot/      Tabular-nums KPIs; 1.68fr : 1fr      Interactive tooltips; CSV/PDF
+                                      KPIs                                 mutation                             grid lock; 30-day lollipop stems     executive summary
+
+FR-OVR-02   Overview                  3-Layer Stacked Review Deck &        Pending approvals across HR,         Cycles 1 / N via < / >; deep-        Live queue count decrement upon
+                                      Activity Feed                        Camps, ESS, PDCs                     links directly to selected Mode B    approval
+                                                                                                                record
+
+FR-WRK-01   Workforce                 2,500-Employee Master CRUD,          Add/edit form, CSV import, or        Unique EMP-XXXX (rule-code           IndexedDB/D1 employee record;
+                                      Bulk CSV & Search                    Cmd/Ctrl+K search                    generator) & 14-digit MoHRE          CSV/PDF roster
+                                                                                                                Person ID; duplicate check; fixed-
+                                                                                                                term dates
+
+FR-WRK-02   Workforce                 Document Expiry Reminders &          Document upload/date update          Auto-buckets Expired (Blocked),      Live compliance scorecard; expiry
+                                      Missing Docs                                                              0-30d (Review), 31-60d, 61-90d;      report [PDF]
+                                                                                                                7-doc onboarding matrix
+
+FR-WRK-03   Workforce                 Role Change & Salary Revision        HR Manager role-change action        Captures effective date;             Immutable audit_log entry;
+                                                                                                                preserves historical payslips;       revised contract summary
+                                                                                                                separates Basic vs. Allowances
+FR ID       Module / Tab   Requirement Capability              Input / Trigger                      Business Rules & Validation          Persisted Output & Export
+
+FR-WRK-04   Workforce      Warning & Appreciation Letters      HR issue letter form (EN + AR)       Unlimited bilingual templates;       Bilingual EN/AR downloadable
+                           (Mail Merge)                                                             attaches letter to worker evidence   letter [PDF]
+                                                                                                    timeline with GST timestamp
+
+FR-WRK-05   Workforce      Exit Blueprints, Clearance List &   Initiate Resignation/Termination/    Auto-sets Notice Period; blocks      Final Settlement voucher [PDF] +
+                           Final Settlement                    Deceased exit                        F&F until 4 depts clear              GL accrual
+                                                                                                    (reopenable); FDL 33/2021 Art. 51
+                                                                                                    gratuity + 14d SLA
+
+FR-WRK-06   Workforce      Employee Re-Join & HR Help          Reactivate exited employee or        Requires paid F&F, zero pending      Re-joined active record + fresh
+                           Desk                                open HR ticket                       loans, new DOJ after exit month;     tenure audit
+                                                                                                    SLA ticket routing
+
+FR-CMP-01   Camps          Camp/Block/Room/Bed Allocation      Assign or reassign worker bed        Blocks room density < 3.7 m2/bed     Updated occupancy counts;
+                           & MR 122/2026                                                            (Dubai) or < 3.0 m2/bed (Federal);   Camp Headcount Report [PDF]
+                                                                                                    flags > 200:1 supervisor ratio
+
+FR-CMP-02   Camps          Site Manpower Allocation & Daily    Assign crew to site & log daily      Tracks trade quota variance          Site Manpower & Daily Task
+                           Work Tasks                          task                                 (planned vs. deployed) across 12     Report [PDF]
+                                                                                                    sites; links tasks to timesheets
+
+FR-CMP-03   Camps          PDPL Geofenced Location             Shift check-in/out coordinate        Shift-window locked; requires        Coordinate evidence card; 90-day
+                           Tracking                            event                                signed PDPL notice; flags out-of-    auto-purge policy
+                                                                                                    radius pings to Review
+
+FR-CMP-04   Camps          Blueprint-Governed Inter-Camp &     Submit & approve transfer ticket     Atomic decrement source bed /        Transfer receipt [PDF] + live
+                           Site Transfers                                                           increment destination bed;           headcount recount
+                                                                                                    capacity check; raises MoHRE
+                                                                                                    registry update flag
+
+FR-ATT-01   Attendance     Daily Muster Roll, Kiosk Mode &     Bulk confirmation, Kiosk punch, or   Offline queue; Present, Absent,      Daily Attendance Register; CSV/
+                           Biometric Import                    CSV upload                           Unpaid, Sick, Annual, Rest Day,      PDF report
+                                                                                                    Public Holiday; Ramadan 6h
+                                                                                                    toggle
+
+FR-ATT-02   Attendance     Individual Timesheets & Statutory   Log task hours (Reg/Day/Night/       Hard-blocks overlapping time         Approved time cards feeding
+                           OT Engine                           Rest/Hol)                            slots and > 144h rolling 3-week      Payroll
+                                                                                                    total; applies 1.25x/1.50x basic
+                                                                                                    formulas
+
+FR-ATT-03   Attendance     Statutory Leave Management &        Leave or regularization approval     Enforces FDL 33/2021 accruals        Updated leave balance ledger;
+                           Regularization                                                           (30d Annual, 15/30/45d Sick,         deduction flags
+                                                                                                    45+15d Maternity, 5d Parental)
+
+FR-ESS-01   ESS Portal     Worker Profile, Payslips, Loans &   Switch to ESS Demo Persona (/        Free for all 2,500 staff; displays   Signed read-receipt timestamp
+                           HR Circulars                        ess)                                 full Loan EMI schedule, bilingual    (GST)
+                                                                                                    payslip [PDF] & circular read
+                                                                                                    receipts
+FR ID       Module / Tab              Requirement Capability               Input / Trigger                      Business Rules & Validation          Persisted Output & Export
+
+FR-ESS-02   ESS Portal                Worker Leave, Loan, Ticket, OT &     Worker submits bilingual form (AR    Routes straight into operator        Approved requests auto-
+                                      Onboarding/Exit Forms                + EN)                                Mode B queue & Tab 1 Review          propagate to Attendance/Payroll
+                                                                                                                Deck; renders native RTL + EN
+                                                                                                                gloss
+
+FR-PAY-01   Payroll                   Salary Components, Formulas,         Configure earnings/deductions,       Isolates Basic Wage; supports        Versioned employee salary
+                                      Corrections & Advances               holds & loans                        Scheduled Earnings, Correction       structure
+                                                                                                                Components, Reporting Tags,
+                                                                                                                Salary Hold & EMI schedules
+
+FR-PAY-02   Payroll                   Salary Time Cards & 2,500-Staff      Lock month & run Web Worker          Computes prorated fixed, OT,         Locked Payroll Register + batch
+                                      Monthly/Off-Cycle Run                batch                                arrears, unpaid leave, advances in   Payslips [PDF]
+                                                                                                                < 200ms; enforces MR 340/2026
+                                                                                                                >= 85% floor & AED 6,000 Emirati
+                                                                                                                check
+
+FR-PAY-03   Payroll                   Multi-Bank CBUAE WPS .SIF &          Validate & export .SIF; click Post   Strict 10-field CRLF                 Bank-ready [13d][YYMMDD]
+                                      Finance GL Post                      to GL                                EDR+EVP+SCR split by                 [HHMMSS].SIF + posted JV
+                                                                                                                establishment/bank/frequency;
+                                                                                                                MOD-97 IBAN check; balanced
+                                                                                                                GL JV
+
+FR-FIN-01   Finance                   Chart of Accounts & Immutable        Create/post/reverse voucher          Enforces Sum(Debits) =               Append-only General Ledger +
+                                      Journal Entries                                                           Sum(Credits); blocks edits on        Daybook [PDF/CSV]
+                                                                                                                posted JVs (reversals only) and
+                                                                                                                locked periods
+
+FR-FIN-02   Finance                   Payments, Receipts, AP/AR &          Record invoice, bill, payment, or    5% UAE VAT & per-party multi-        Settled AP/AR ledgers & petty
+                                      Camp Petty Cash                      imprest                              currency; Sales/Purchase             cash voucher [PDF]
+                                                                                                                approvals; Petty Cash
+                                                                                                                reconciliation
+
+FR-FIN-03   Finance                   Bank Reconciliation, 6-State PDCs    Match bank lines; transition PDC     Never books held PDC as cash;        Reconciled bank schedule + PDC
+                                      & Security Cheques                   state                                blocks Security Cheques from         Maturity Report [PDF]
+                                                                                                                lodgement; posts exact JVs; 6-
+                                                                                                                month stale alert
+
+FR-FIN-04   Finance                   Live Financial Statements (TB,       Select date range / period           Dynamic aggregation from posted      Print-ready TB, P&L & Balance
+                                      P&L, Balance Sheet)                                                       JVs verifying Assets =               Sheet [PDF/CSV]
+                                                                                                                Liabilities + Equity
+
+
+
+                           3. UAE Statutory & Compliance Calculation Engine (2026
+                           Baseline)
+                           All statutory calculators implement UAE mainland and non-financial free-zone private-sector
+                           legislation verified as of December 2026. Entities registered in DIFC or ADGM operate under
+independent employment laws (e.g., DIFC DEWS) and are supported via a Phase 2 entity-
+jurisdiction switch.
+
+
+3.1 Working Hours, Overtime & Gratuity Formulas (FDL 33/2021)
+Under Federal Decree-Law No. 33 of 2021 (as amended by FDL 14/2022, FDL 20/2023, FDL
+9/2024, and December 2026 decrees), standard working hours are capped at 8 hours/day or
+48 hours/week, reduced by 2 hours/day (6 hours/day) during Ramadan for all employees.
+Workers must receive at least a 1-hour break after 5 consecutive hours. Ordinary overtime is
+capped at 2 hours/day, and total regular + overtime hours must not exceed 144 hours in any
+rolling 3-week period (enforced as a hard Blocked timesheet rule requiring Super Admin
+override).
+
+
+Using the standard UAE 30-day monthly payroll denominator (where B = Monthly Basic Salary
+and W_fixed = Monthly Fixed Contract Wage = Basic + Allowances):
+
+
+    ●​ Daily Basic Rate (R_day,basic) = B / 30
+    ●​ Hourly Basic Rate (R_hr,basic) = B / (30 * 8) = B / 240
+    ●​ Overtime Pay (OT_pay) = ((H_day * 1.25) + (H_night * 1.50) + (H_rest
+         * 1.50)) * R_hr,basic
+    ●​ Public Holiday Work Pay = D_hol * ((W_fixed / 30) + (0.50 *
+         R_day,basic))
+
+
+Configurable policy switches in Payroll > Component Management:
+
+
+    1.​ Night OT (1.50x basic hourly): defaults to 10:00 PM–4:00 AM for non-shift workers
+         (Art. 19), with an optional 9:00 PM–4:00 AM internal policy toggle.
+    2.​ Weekly Rest Day / Public Holiday Work: grants either a tracked substitute paid rest day
+         or +50% basic pay; weekly rest day defaults to 1.50x basic hourly with a toggle for
+         W_fixed/30 + 0.50 * R_day,basic.
+    3.​ Public holidays coinciding with a weekly rest day do not auto-transfer unless Cabinet
+         decrees otherwise.
+
+
+End-of-Service Gratuity (Article 51): Accrues for full-time workers completing at least 1
+continuous year of service, calculated strictly on final Basic Salary (B), excluding unpaid leave
+days (D_unpaid, Art. 33), without the repealed 1980 resignation reduction formula, and capped
+at 24 months of total wage (24 * W_fixed):
+
+
+    ●​   Net Service Years (Y_net) = (Days Employed - Unpaid Leave Days) / 365
+    ●​   If Y_net < 1: EOSB = 0
+    ●​   If 1 <= Y_net <= 5: EOSB = min(24 * W_fixed, Y_net * 21 * R_day,basic)
+    ●​   If Y_net > 5: EOSB = min(24 * W_fixed, (105 + ((Y_net - 5) * 30)) *
+         R_day,basic)
+      Final dues must be settled within 14 calendar days of contract termination.
+
+      Worked Verification Tests Embedded in MVP Automated Unit Suite
+         1.​ Monthly Payroll & MR 340/2026 Gate Test: Camp-housed electrician earns Basic AED
+              1,800.00 (AED 7.50/hr basic) + Transport AED 300.00 + Food AED 300.00 = Fixed
+              Contract AED 2,400.00 (AED 80.00/day). Logging 2 unpaid leave days (-AED 160.00 ->
+              Prorated Fixed AED 2,240.00), 10h Daytime OT (AED 93.75), 4h Night OT (AED 45.00),
+              and 8h Rest Day OT (AED 90.00; Total OT AED 228.75) yields Gross Earned AED
+              2,468.75. An AED 500.00 advance deduction drops Net Payable to AED 1,968.75
+              (79.75% of gross earned / 82.03% of fixed), triggering an automated MR 340/2026
+              Sub-85% Documented Deduction Warning. Adjusting the installment to AED 300.00
+              raises Net Payable to AED 2,168.75 (87.85%), passing as Verified.
+         2.​ Final Settlement Gratuity Test: Exiting site supervisor earning Basic AED 4,500.00
+              (AED 150.00/day basic) and Gross AED 7,500.00 completes 2,325 calendar days
+              employed with 15 unpaid leave days (2,310 net service days = 6.3288 net years). First 5
+              years = 105 * 150 = AED 15,750.00; remaining 1.3288 years = 39.863 * 150 =
+              AED 5,979.45; Total Gratuity = AED 21,729.45 (below 2-year cap of AED 180,000.00).
+              Adding 12 unused annual leave days encashed on basic daily wage (12 * 150 = AED
+              1,800.00) less outstanding loan (-AED 1,200.00) yields Net Final Settlement AED
+              22,329.45, stamped with a live 14-day SLA countdown.
+
+
+      3.2 UAE WPS Ministerial Resolution No. 340 of 2026 & CBUAE .SIF
+      Specification
+      Effective 1 June 2026, Ministerial Resolution No. 340 of 2026 abolished the legacy 15-day
+      grace period and 30-day new-hire exemption, setting a unified payday on the 1st of every
+      Gregorian month and raising the compliance transfer floor to 85%. MoHRE enforces automated
+      sanctions directly from WPS telemetry:
+
+
+         ●​ Day 1: Unified payday for preceding month's wages (>= 85% floor, zero grace period).
+         ●​ Day 5: Automated work-permit suspension triggered on non-compliant establishments.
+         ●​ Day 16: Automatic escalation to labour disputes and inspection review.
+
+      To eliminate bank rejections (e.g., CBUAE Error 00826), the MVP WPS SIF Generator emits
+      plain ASCII text with no header row, strictly 10 comma-separated fields per line, CRLF (\r\n) line
+      endings, and a non-reusable 25-character filename [13-digit zero-padded MoHRE Employer ID]
+      [YYMMDD][HHMMSS].SIF (e.g., 0000000445776261231093000.SIF):
+
+
+                                     Strict 10-Field CSV Structure
+                                                                           Automated Pre-Export Validator
+Record Type                          (CRLF Terminated, No Header
+                                                                           Checks
+                                     Row)
+
+EDR (1 per paid employee)            1: EDR · 2: 14-digit MoHRE Person     Rejects Emirates ID/passport in
+                                     ID (zero-padded) · 3: 9-digit         field 2; checks 9-digit CBUAE
+                                     CBUAE Agent Routing Code · 4:         routing code; runs IBAN MOD-97
+                                    Strict 10-Field CSV Structure
+                                                                           Automated Pre-Export Validator
+Record Type                         (CRLF Terminated, No Header
+                                                                           Checks
+                                    Row)
+
+                                    AE IBAN or Payroll Card (<= 23         checksum; verifies End > Start
+                                    chars) · 5: Pay Start (YYYY-MM-        in same month and Days = End
+                                    DD) · 6: Pay End (YYYY-MM-DD) ·        - Start + 1; rejects negative
+                                    7: Days in Period · 8: Fixed Income    amounts
+                                    (0.00) · 9: Variable Income (0.00) ·
+                                    10: Unpaid Leave Days
+
+EVP (Conditional; required by EI/   1: EVP · 2: 14-digit MoHRE Person      Configurable by agent-bank
+DIB when EDR-09 > 0)                ID · 3: 9-digit Agent Routing          profile (Emirates Islamic/DIB =
+                                    Code · 4: Housing · 5:                 auto-emit EVP; Standard =
+                                    Conveyance · 6: Medical · 7:           optional); enforces exact penny
+                                    Annual Passage · 8: Overtime · 9:      match Sum(EVP-04..10) ===
+                                    Other Allowances · 10: Leave           EDR-09
+                                    Encashment
+
+SCR (1 final control line)          1: SCR · 2: 13-digit MoHRE             Enforces SCR-06 matches month/
+                                    Employer ID (zero-padded) · 3: 9-      year of every EDR-05/06; SCR-07
+                                    digit Employer Bank Routing            === count(EDR); SCR-08 ===
+                                    Code · 4: File Date (YYYY-MM-          Sum(EDR-08 + EDR-09);
+                                    DD) · 5: File Time (HHMM) · 6:
+                                                                           filename date/time matches
+                                    Salary Month (MMYYYY) · 7: EDR
+                                                                           SCR-04/05
+                                    Count · 8: Total Salary (0.00) · 9:
+                                    AED · 10: Employer Ref (<= 35
+                                    chars; NONE if unused for
+                                    Mashreq)
+
+
+       Illustrative Structural .SIF Specimen
+       t​
+       EDR,00915012345663,802420101,AE160240043520123456701,2026-12-01,2026-12-31,31,224
+       0.00,228.75,2​
+       EVP,00915012345663,802420101,0.00,0.00,0.00,0.00,228.75,0.00,0.00​
+       SCR,0000000445776,302620122,2026-12-31,0930,122026,2500,6418250.00,AED,DEC2026PA
+       YROLL
+
+
+            None‎
+
+
+            Additional 2026 WPS safeguards following the December 2025 CBUAE / Al Etihad
+            Payments upgrade: (1) Multi-Establishment, Multi-Bank & Multi-Frequency
+            Splitting; (2) Contract-vs-WPS Variance Check; (3) Emirati Private-Sector AED
+            6,000 Minimum Wage Guard (effective Jan 1, 2026; permit-suspension enforcement
+July 1, 2026); and (4) 24-Month WPS Receipt Vault archiving `.SIF` hashes and
+bank confirmations.
+
+
+### 3.3 Accommodation Rules (MR 122/2026), PDPL Location Governance & PDC
+Double-Entry Rules
+
+
+* **Labour Accommodation (MR 122/2026):** Establishments employing 50+ workers
+whose stipulated monthly contract wage does not exceed AED 1,500 must provide
+MoHRE-registered accommodation. Enforces at least **1 supervisor per 200
+workers**, mandatory MoHRE registry-update flags upon every transfer, and
+configurable minimum sleeping area (**3.7 m2/person in Dubai Municipality**;
+**3.0 m2/person federally**).
+* **UAE PDPL Location Tracking (FDL 45/2021):** Coordinates are captured
+strictly during shift check-in/out events inside scheduled work hours, gated by
+a signed employee privacy notice in `Workforce > Documents`, with off-shift
+tracking suppressed and a 90-day coordinate auto-purge default.
+* **UAE Post-Dated Cheques (FDL 50/2022):** A PDC is never recognized as
+cleared cash prior to bank settlement, triggers a stale-cheque alert prior to
+the **6-month presentation deadline**, and posts exact double-entry journals on
+every transition:
+
+
+| PDC Lifecycle Event | Debit Account | Credit Account | Automated Ledger &
+Operational Effects |
+| --- | --- | --- | --- |
+| 1. Receive Customer PDC | `1003 PDC Receivable (Asset)` | `1200 Accounts
+Receivable` | Marks invoice settled-by-PDC; excludes amount from liquid Bank
+Cash |
+| 2. Issue Supplier / Camp-Rent PDC | `2000 Accounts Payable` | `2003 PDC
+Payable (Liability)` | Locks future cash-outflow forecast date without reducing
+liquid bank balance |
+| 3. Clear Received PDC (Bank Credit) | `1002 Bank Account (AED)` | `1003 PDC
+Receivable` | Increases reconciled Bank Cash; sets PDC badge to `Verified
+(Cleared)` |
+| 4. Clear Issued PDC (Bank Debit) | `2003 PDC Payable` | `1002 Bank Account
+(AED)` | Reduces reconciled Bank Cash; pairs cleanly with bank reconciliation
+line |
+| 5. Bounce Received PDC (Before Deposit) | `1200 Accounts Receivable` | `1003
+PDC Receivable` | Reopens AR invoice with original aging date; flags customer
+`Review`; Bank untouched |
+| 6. Bounce Received PDC (After Deposit) | `1200 Accounts Receivable` | `1002
+Bank Account (AED)` | Reverses provisional bank credit; books separate bank
+return-fee JV; starts 6-month Execution Court tracker |
+
+
+## 4. UI/UX Architecture: AqionLabs Design Standard V2.0 Specification
+The MVP frontend achieves exact visual and behavioral parity with the
+**AqionLabs Unified Dashboard UI/UX Reference System V2.0**
+(`aqionvoxportal.aqionlabs.ai` benchmark), implementing its Two-Mode Paradigm,
+pixel-locked grid tracks, dual-theme contrast tokens, and Five Non-Negotiable
+Design Laws.
+
+
+### 4.1 Production CSS Token Foundation & Product Identity Swap
+
+
+Per the AqionLabs Reusability Rule, 100% of neutral surfaces, floating chrome,
+spacing, typography, and radii remain unchanged, swapping strictly the **4
+Product Hero/Deck tokens** to **Deep Emerald** (the suite palette designated
+for multi-department human-approved workflows), with a single-attribute switch
+available for Sapphire (`#0C1A45` -> `#4B73D7`, Accent `#3257BC`).
+
+
+```css
+/* AqionLabs Unified Dashboard V2.0 Tokens — AqionWorkforce ERP (Deep Emerald
+Swap) */
+:root {
+  /* Locked Neutral Light Bento Tokens */
+  --aq-canvas: #EFF1F5;          /* Light Bento background */
+  --aq-pane-warm: #FAF9F7;       /* Warm Alabaster operational pane */
+  --aq-surface: #FFFFFF;         /* Cards, floating top pill, search, tooltips
+*/
+  --aq-ink: #0E1421;             /* Display H1, primary numerals, actor names
+*/
+  --aq-obsidian: #0B101A;        /* Active nav pill, primary CTA, user avatar
+*/
+  --aq-ink-secondary: #4B5568;   /* Date eyebrow, subtitles, inactive nav tabs
+*/
+  --aq-ink-muted: #7C869B;       /* Axis ticks, timestamps, Cmd+K shortcut */
+  --aq-border: #E2E6EC;          /* Hairline card strokes & feed dividers */
+
+
+  /* Swapped 4 Product Tokens — Deep Emerald (Operations & Department
+Workflows) */
+  --aq-hero-grad: linear-gradient(145deg, #04231D 0%, #064E3B 38%, #047857 68%,
+#10B981 100%);
+  --aq-deck-back: #34D399;
+  --aq-deck-mid: #A7F3D0;
+  --aq-surface-tint: #ECFDF5;    /* Foreground card tint in stacked review deck
+*/
+  --aq-accent: #047857;          /* Sparkline & active focus accent (Sapphire
+alt: #3257BC) */
+                                /* Semantic Status Tokens (ALWAYS pair 6px dot + explicit text label) */
+                                --aq-status-match: #284EA8;       --aq-status-match-bg: #E8EFFD;
+                                --aq-status-verified: #35765A; --aq-status-verified-bg: #E1F7EB;
+                                --aq-status-review: #8F541F;      --aq-status-review-bg: #FEF3C7;
+                                --aq-status-stop: #BE123C;        --aq-status-stop-bg: #FFE4E6;
+
+
+                                /* Pixel-Locked Geometry & Sovereign Self-Hosted Typography */
+                                --aq-r-card: 24px;                --aq-r-inner: 16px;
+                                --aq-r-control: 10px;             --aq-r-pill: 9999px;
+                                --aq-gutter: 16px;                --aq-nav-h: 44px;
+                                --aq-max-w: 1680px;
+                                --aq-font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+                                --aq-font-ar: 'IBM Plex Sans Arabic', 'Noto Sans Arabic', sans-serif;
+                            }
+
+
+                            [data-theme="obsidian"] {
+                                --aq-canvas: #090B14;
+                                --aq-pane-warm: #0F1221;
+                                --aq-surface: #161A2E;
+                                --aq-surface-tint: #1E233D;
+                                --aq-ink: #F4F6FC;
+                                --aq-ink-secondary: #A9B4CC;
+                                --aq-ink-muted: #7A86A1;
+                                --aq-border: #252C48;
+                                --aq-accent: #6E5CF6;
+                                --aq-status-match: #6E5CF6;
+                                --aq-status-verified: #10B981;
+                                --aq-status-review: #F59E0B;
+                                --aq-status-stop: #F43F5E;
+                            }
+
+
+
+
+                          4.2 Floating 44px Capsule Chrome & 6-Tab Screen Architecture
+                          The centered floating white pill (44px height, 4px padding, 9999px radius, solid #0B101A active
+                          tab) is strictly capped at 6 concise tabs so the 3-zone top shell remains airy at 1280px laptop
+                          widths. All 49 operational and ERP sub-capabilities live cleanly inside the 64px vertical Icon
+                          Rail of Tabs 2–6.
+
+
+                                                                            64px Icon Rail Sub-Views (Mode       Sticky 360px Decision Inspector
+Top Capsule Tab (6 Max)               Layout Mode
+                                                                            B) / Bento Regions (Mode A)          Actions
+
+1. Overview                            Mode A Bento (#EFF1F5)               Hero Left (1.68fr): 30-Day           Clicking Review item or any
+                                                                            Workforce & Attendance Lollipop      Activity Row deep-links directly
+                                                                            Telemetry · Hero Right (1fr): 3-
+                                                                          64px Icon Rail Sub-Views (Mode        Sticky 360px Decision Inspector
+Top Capsule Tab (6 Max)             Layout Mode
+                                                                          B) / Bento Regions (Mode A)           Actions
+
+                                                                          Layer Stacked Review Deck (1 /        into the matching record in Tabs
+                                                                          14) · Row 2 Left (1.68fr): Recent     2–6
+                                                                          Activity Feed · Row 2 Right (1fr):
+                                                                          2x2 Micro-KPI Sparklines
+
+2. Workforce                         Mode B 3-Pane                        Directory (2,500) · Document          Verify Document · Approve Role
+                                                                          Expiries · Missing Docs · Role        Change · Issue Bilingual PDF
+                                                                          Changes · Warnings/                   Letter · Sign Off Clearance ·
+                                                                          Appreciations · Exit & Clearance ·    Approve Final Settlement
+                                                                          Final Settlement · Re-Join · HR
+                                                                          Circulars
+
+3. Camps                             Mode B 3-Pane                        Camp & Room Allocation · Camp         Reassign Bed/Room · Approve
+                                                                          Headcount Reports · Site              Atomic Camp/Site Transfer ·
+                                                                          Manpower Quotas · Daily Work &        Resolve MR 122/2026 Supervisor
+                                                                          Tasks · Location Geofence             Alert · Export Headcount PDF
+                                                                          Evidence · Transfers Queue
+
+4. Attendance                        Mode B 3-Pane                        Daily Muster Roll · Individual        Bulk Confirm Shift · Approve OT /
+                                                                          Timesheets · Overtime & 144h          Comp-Off · Resolve Geofence
+                                                                          Cap Monitor · Leave                   Exception · Approve ESS Leave/
+                                                                          Management · ESS Requests             Loan/Ticket
+                                                                          Queue & Worker Simulator
+
+5. Payroll                           Mode B 3-Pane                        Salary Time Cards · Components        Lock Time Cards · Attach MR
+                                                                          & Structures · Allowances/            340/2026 Deduction Proof ·
+                                                                          Deductions & Advances · Monthly       Download .SIF & Bilingual PDF
+                                                                          Payroll Run · WPS .SIF Generator ·    Payslips · Post Payroll JV to
+                                                                          Payslips & Reports                    Finance
+
+6. Finance                           Mode B 3-Pane                        Chart of Accounts · Journal           Post/Reverse Journal · Approve
+                                                                          Entries · Payments & Receipts ·       Petty Cash · Match Bank Line ·
+                                                                          Petty Cash · Bank Reconciliation ·    Transition PDC (Deposit/Clear/
+                                                                          AP/AR Ledgers · PDC Register ·        Bounce) · Export Financial PDF
+                                                                          Financial Statements (Daybook,        Pack
+                                                                          TB, P&L, BS)
+
+
+                          4.3 Five Non-Negotiable Design Laws, Bilingual RTL Craft & Responsive
+                          Breakpoints
+                            1.​ Evidence First: Operational tabs display strictly verified records, chronological
+                               evidence timelines, geofence coordinates, signed receipts, and balanced accounting
+                               lines—zero decorative 3D filler or stock photos; gradients are restricted to Mode A Hero
+                               Bento cards and subtle outlines around automated compliance/AI checks.
+         2.​ Text + Color Status: Every status pairs a 6px circular semantic dot with an explicit text
+             label (Match, Verified, Review, Blocked).
+         3.​ Floating Capsule Chrome: Top controls float as discrete 44px pills (9999px radius) with
+             16px horizontal rhythm; the right status pill displays Demo Sandbox · Sample data in
+             demo mode (switching to Production · UAE-North when connected to live D1/R2).
+         4.​ Pixel-Locked Grid: On wide desktop (>= 1280px, max-width: 1680px centered),
+             Mode A Row 1 and Row 2 share the exact 1.68fr : 1fr (62.5% / 37.5%) vertical seam
+             with 16px gutters and 24px outer radii.
+         5.​ UAE Bilingual & Tabular Craft: Bundle DM Sans and IBM Plex Sans Arabic locally
+             (zero external font CDNs). Render all KPIs, currency amounts, percentages, and GST /
+             Dubai timestamps in font-variant-numeric: tabular-nums. Render Arabic worker
+             messages right-aligned in native dir="rtl" at 16–17px paired with an inline English
+             gloss underneath; clicking the circular Arabic toggle flips root dir="rtl", mirrors tabs/
+             chevrons, and wraps phone numbers (+971), IBANs (AE...), and record codes
+             (EMP-1042, PDC-8821) in explicit dir="ltr" spans.
+
+
+                                                                          Mode B Operational Workspace
+Breakpoint                          Mode A Executive Bento (Tab 1)
+                                                                          (Tabs 2–6)
+
+Wide Desktop (>= 1280px)            Floating 3-zone top shell; 1.68fr :   Full 4-column shell: 64px rail +
+                                    1fr 2-row bento grid; 1680px max-     272px queue + fluid canvas +
+                                    width centered                        360px sticky inspector
+
+Compact Desktop (1101–1279px)       Search pill narrows to 180px;         64px rail + 248px queue + fluid
+                                    1.5fr : 1fr bento grid with 20px      canvas + 320px sticky inspector
+                                    outer padding
+
+Tablet (801–1100px)                 Hero Left & Hero Right stack          Inspector shifts into a slide-over
+                                    vertically; 2x2 sparkline grid        drawer triggered by an Inspect
+                                    spans full width below Recent         header pill
+                                    Activity
+
+Small Tablet (621–800px)            Single-column bento cards;            Queue collapses into a slide-over
+                                    center capsule tabs scroll            drawer; active record header
+                                    horizontally inside pill              stays sticky
+
+Mobile (320–620px)                  Top bar compacts to brand             Navigation docks to a fixed
+                                    emblem + Sandbox + RTL toggle         bottom bar (>= 44px tap targets);
+                                    + avatar; sparklines stack 2-up or    active record persists across tab
+                                    1-up                                  switches
+
+
+      Transitions use 160–220ms cubic-bezier(0.2, 0.8, 0.2, 1) with 30–45ms bento
+      staggers guarded by prefers-reduced-motion: reduce. Keyboard support includes Cmd/Ctrl+K
+      global search, ArrowLeft/ArrowRight/Home/End tab navigation, and Esc drawer dismissal,
+      with WCAG AA contrast verified across both themes.
+      5. Unified Domain Data Model & 2,500-Employee Synthetic Demo
+      Seed
+
+      5.1 Normalized Relational Schema & Cross-Module Event Triggers
+                                                           Cross-Module Triggers & State
+Entity Table                 Key Fields & Foreign Keys
+                                                           Invariants
+
+employees                    id (EMP-0001..2500),          Role Change updates trade/basic
+                             mohre_person_id (14d),        and writes audit_log; Exit locks
+                             name_en, name_ar,             future attendance & unlocks
+                             emirates_id, trade,           exit_clearances
+                             basic_aed, allowances_json,
+                             iban, routing_code (9d),
+                             camp_id, room_id, site_id,
+                             join_date, status
+
+employee_documents           id, employee_id, doc_type     Expiry delta auto-computes
+                             (Passport/Visa/EID/           semantic status; renewing
+                             LabourCard/Medical/           document decrements Bento
+                             Consent), doc_no,             Review Deck
+
+                             expiry_date, status
+                             (Verified/Review/Blocked/
+                             Missing)
+
+camps & camp_rooms           camp_id, emirate,             Enforces area_sqm / max_beds
+                             mohre_reg_no,                 >= (Dubai ? 3.7 : 3.0) and
+                             supervisors_assigned,         occupied / supervisors <=
+                             mr122_checklist_json;         200
+                             room_id, camp_id, area_sqm,
+                             max_beds, occupied_beds
+
+work_sites & daily_tasks     site_id, client_name, lat,    Connects daily work orders to
+                             lng, geofence_radius_m,       timesheets; feeds Site
+                             trade_quotas_json; task_id,   Manpower Allocation surplus/
+                             site_id, date, crew_ids[],    shortage reports
+                             progress_pct
+
+location_pings               id, employee_id, site_id,     Enforces PDPL shift-window lock;
+                             timestamp_gst, lat, lng,      flags out-of-radius coordinates in
+                             distance_m,                   Attendance review queue
+                             within_shift_window, status
+                             (Verified/Review)
+                                                               Cross-Module Triggers & State
+Entity Table                   Key Fields & Foreign Keys
+                                                               Invariants
+
+transfers                      id, employee_id,                Approval atomically updates
+                               from_camp_id, to_camp_id,       camp_rooms.occupied_beds,
+                               to_room_id, from_site_id,       employees.camp_id/site_id,
+                               to_site_id, effective_date,     and emits MoHRE update receipt
+                               status, mohre_sync_flag
+
+attendance_timesheets          id, employee_id, work_date,     Hard-blocks overlapping entries &
+                               site_id, task_id, status,       rolling_21d_hrs > 144; feeds
+                               reg_hrs, ot_day_hrs,            payroll_lines
+                               ot_night_hrs, ot_rest_hrs,
+                               is_ramadan, rolling_21d_hrs
+
+ess_requests                   id, employee_id, type (Leave/   Approved OT/Leave/Loan
+                               Loan/Ticket/Overtime/           propagates instantly to
+                               Profile), message_ar,           attendance_timesheets,
+                               gloss_en, payload_json,         advances_loans, and
+                               status, approver_id             payroll_lines
+
+payroll_runs & payroll_lines   run_id, month (MMYYYY),         Validates >= 85% MR 340/2026
+                               status, total_gross,            threshold; exports .SIF; Posting
+                               total_net,                      creates balanced GL entry in
+                               wps_compliance_pct,             journal_entries
+
+                               sif_filename; per-emp basic,
+                               allowances, ot_pay,
+                               unpaid_ded, advance_ded,
+                               net_pay
+
+coa_accounts &                 account_code, name, category    Enforces balanced debits and
+journal_entries                (Asset/Liab/Equity/Rev/         credits; rejects edits on posted
+                               Exp); jv_id, post_date,         vouchers (reversals only) and
+                               period_locked,                  closed periods
+
+                               lines[{account, dr, cr}],
+                               reversal_of_id
+
+pdc_register, ap_ar,           pdc_no, direction (Received/    Each PDC state change fires its
+petty_cash, bank_txns          Issued), party_id,              exact Section 3.3 double-entry JV
+                               invoice_id, bank_name,          and reconciles ap_ar &
+                               cheque_date, amount_aed,        bank_txns
+                               state, stale_date (+6m)
+                  5.2 Deterministic 2,500-Employee UAE Synthetic Demo Dataset
+                  A deterministic PRNG (mulberry32(20261231)) hydrates all 2,500 bilingual employees
+                  across 5 UAE labor camps and 12 active construction/MEP/FM project sites in < 150ms on first
+                  load, persisting live mutations in IndexedDB with one-click Reset Demo Data:
+
+
+                     ●​ 5 Seeded UAE Labor Camps: Al Muhaisnah Camp A (Sonapur, Dubai), Al Quoz Camp B
+                         (Dubai), Jebel Ali Camp C (Dubai), Mussafah ICAD Camp D (Abu Dhabi — intentionally
+                         seeded with 480 residents and 2 supervisors to trigger a live MR 122/2026 1:200
+                         Review alert requiring 3 supervisors), and Sajja Industrial Camp E (Sharjah). All camps
+                         satisfy emirate sleeping-area minimums (>= 3.7 m2/bed Dubai; >= 3.0 m2/bed
+                         Federal).
+                     ●​ Overview 3-Layer Review Deck: 14 pending approvals (4 camp/site transfers, 4
+                         Arabic+EN ESS requests, 3 OT/geofence flags, 3 maturing/bounced PDCs).
+                     ●​ Document Expiries & Missing Docs: 38 expiring documents (< 30 days: 14 visas, 12
+                         EIDs, 7 passports, 5 labour cards) + 22 missing documents.
+                     ●​ 12 Active UAE Project Sites: Dubai Marina MEP Tower, Downtown Facade, JAFZA
+                         Logistics Hub, Abu Dhabi Saadiyat Villas, Mussafah Substation, Sharjah Airport Cargo,
+                         plus 6 partner sites.
+                     ●​ 30-Day Attendance & OT Ledger: 75,000 daily records (2,500 x 30 days), including 3
+                         workers breaching the 144h/3-week cap and 6 Ramadan 6-hour policy test rows.
+                     ●​ Ready-to-Export WPS Payroll Batch: December 2026 run covering 2,500 workers
+                         (~AED 6.42M batch), including 2 sub-85% deduction flags and 1 malformed IBAN for
+                         live pre-flight remediation.
+                     ●​ Balanced General Ledger & PDCs: 48 COA accounts, 320 posted JVs, and 18 PDCs (10
+                         Received, 8 Issued; 2 due within 7 days, 1 bounced post-deposit, 1 nearing 6-month
+                         stale limit).
+
+
+                  5.3 Guided 25-Minute Interactive Client Demo Storyboard (7 Acts)
+Act & Time                    Active Role & Tab                   Live Actions Executed in Browser     Business Value Proven
+
+Act 1 (0–3 min)                Executive Viewer · Overview        Inspect 2,500-worker lollipop        Proves enterprise UAE bilingual
+                                                                  telemetry, cycle 3-layer Review      UX parity and immediate
+                                                                  Deck (1 / 14 -> 3 / 14), toggle      executive visibility
+                                                                  Light Bento <-> Obsidian Dark,
+                                                                  click Arabic RTL toggle
+
+Act 2 (3–7 min)                HR Manager · Workforce             Press Cmd/Ctrl+K to find             Proves zero-lag 2,500-employee
+                                                                  EMP-1042 in < 15ms; scroll           DB speed, proactive expiry
+                                                                  smoothly across 2,500 virtualized    compliance, and unlimited mail-
+                                                                  rows; renew expiring Visa in 0–30    merge letters
+                                                                  Days; generate bilingual Warning/
+                                                                  Appreciation PDF; preview CSV
+                                                                  bulk import rule codes
+Act & Time          Active Role & Tab             Live Actions Executed in Browser     Business Value Proven
+
+Act 3 (7–11 min)    Camp Supervisor & Site Man…   Inspect Mussafah ICAD Camp D         Proves native spatial camp/bed
+                                                  MR 122/2026 alert (480 residents,    control, UAE density/supervisor
+                                                  2/3 supervisors); assign 3rd         compliance, and live headcount
+                                                  supervisor to flip status to         recount
+                                                  Verified; inspect 12-site trade
+                                                  quotas & daily tasks; approve
+                                                  atomic transfer EMP-1042 and
+                                                  export Camp Headcount PDF
+
+Act 4 (11–15 min)   ESS Worker (EMP-1042) -> S…   Switch to ESS Portal (free for all   Proves free 2,500-worker ESS
+                                                  2,500 staff); inspect payslip &      engagement, PDPL geofence
+                                                  Loan EMI schedule; submit 4h         governance, and hard overlap/
+                                                  Daytime OT with native Arabic        144h OT enforcement
+                                                  note; switch to Site Manager,
+                                                  confirm bulk muster-roll, verify
+                                                  geofence evidence, and approve
+                                                  OT (RTL + EN gloss)
+
+Act 5 (15–19 min)   Payroll Officer · Payroll     Lock Dec 2026 time cards; trigger    Proves end-to-end automated
+                                                  Web Worker 2,500-staff payroll       UAE WPS compliance eliminating
+                                                  run (< 200ms); resolve 2             3–5 days of manual Excel
+                                                  sub-85% MR 340/2026 deduction        reconciliation
+                                                  flags and 1 malformed IBAN;
+                                                  download bank-ready CBUAE .SIF
+                                                  + bilingual PDF payslips; click
+                                                  Post Payroll to Finance
+
+Act 6 (19–22 min)   HR Manager · Workforce        Complete 4-dept clearance for        Proves exact statutory exit
+                                                  seeded 6.33-year exiting             accuracy and audit-proof
+                                                  supervisor; verify FDL 33/2021       clearance governance
+                                                  Gratuity (AED 21,729.45), Leave
+                                                  Encashment (AED 1,800.00), Net
+                                                  Settlement (AED 22,329.45) + 14-
+                                                  day SLA countdown; demonstrate
+                                                  Employee Re-Join guard
+
+Act 7 (22–25 min)   Accountant · Finance          Inspect auto-posted Payroll JV in    Proves native UAE PDC
+                                                  immutable GL; approve Camp           accounting and airtight double-
+                                                  Petty Cash voucher; open PDC         entry integrity
+                                                  Register and execute Mark
+                                                  Bounced (Post-Deposit) on
+                                                  AED 45,000 cheque; inspect live
+                                                  Trial Balance, P&L, Balance Sheet
+                                                  (Delta = AED 0.00) and export
+                                                  PDF pack
+6. Technical Architecture, Client Performance & Cloudflare
+Deployment Runbook
+
+6.1 Frontend Stack & 2,500-Record Browser Performance Architecture
+     ●​ Core Stack: Vite 6 + React 19 + TypeScript (strict mode) + Tailwind CSS v4 wired to
+         AqionLabs V2.0 CSS variables.
+     ●​ Virtualization & Search: @tanstack/react-virtual keeps active DOM nodes under
+         ~30 rows across 2,500-row Employee Directory, Salary Time Cards, and Daybook
+         tables; in-memory prefix index serves Cmd/Ctrl+K bilingual queries in < 15ms.
+     ●​ Off-Main-Thread Worker: Dedicated Web Worker executes 2,500-staff Monthly
+         Payroll, MOD-97 IBAN checks, strict CRLF .SIF serialization, and Trial Balance/P&L/
+         Balance Sheet rollups in < 200ms.
+     ●​ Sovereign Fonts & Client PDFs: @fontsource/dm-sans and @fontsource/ibm-
+         plex-sans-arabic bundle directly into ./dist/assets/ (zero third-party CDNs).
+         pdf-lib with Arabic glyph support generates all module PDFs client-side alongside
+         native Blob downloads for .SIF and .CSV.
+
+
+Application Route Map & Repository Blueprint
+
+ None‎
+ aqionworkforce-erp-mvp/
+ ├── wrangler.jsonc                          # Cloudflare Workers Static Assets +
+ optional D1/R2 config
+ ├── src/
+ │     ├── styles/
+ │     │    ├── aqion-tokens.css             # Section 4.1 exact Light Bento & Obsidian
+ tokens
+ │     │    └── fonts.ts                     # Self-hosted @fontsource/dm-sans & ibm-
+ plex-sans-arabic
+ │     ├── shell/
+ │     │    ├── FloatingCapsuleBar.tsx       # 44px chrome, Cmd+K search modal,
+ Persona/Theme/RTL toggles
+ │     │    ├── OperationalShell3Pane.tsx# 64px rail + 272px queue + 1fr timeline +
+ 360px inspector
+ │     │    └── StatusPill.tsx               # Mandatory 6px semantic dot + explicit
+ label component
+ │     ├── modules/
+ │     │    ├── overview/                    # Route: / (Mode A Bento Overview)
+ │     │    ├── workforce/                   # Route: /workforce/:subview?/:employeeId?
+ │     │    ├── camps/                       # Route: /camps/:subview?/:recordId?
+ │     │    ├── attendance/                  # Route: /attendance/:subview?/:recordId?
+ │     │    ├── payroll/                     # Route: /payroll/:subview?/:runId?
+ │     │    ├── finance/                     # Route: /finance/:subview?/:voucherId?
+  │     │   └── ess/                        # Route: /ess/:subview? (Switchable
+  Employee Portal)
+  │     ├── engines/
+  │     │   ├── uaeOvertime.ts              # FDL 33/2021 day/night/rest/holiday,
+  Ramadan, 144h cap
+  │     │   ├── uaeGratuity.ts              # FDL 33/2021 Art. 51 EOSB + leave
+  encashment + 14d SLA
+  │     │   ├── wpsSifGenerator.ts          # Multi-bank/est 10-field CRLF EDR/EVP/SCR
+  + MOD-97 IBAN
+  │     │   ├── pdcAccounting.ts            # 6-state UAE PDC + Security Cheque state
+  machine & GL
+  │     │   ├── blueprintEngine.ts          # Multi-stage transition guard & dwell-
+  time analytics
+  │     │   ├── csvImporter.ts              # Column-mapping, duplicate check & rule-
+  code ID builder
+  │     │   └── pdfExporter.ts              # Client-side bilingual EN/AR PDF & Mail
+  Merge (pdf-lib)
+  │     ├── workers/
+  │     │   └── payroll.worker.ts           # Off-main-thread 2,500-worker payroll &
+  TB/P&L/BS rollups
+  │     └── db/
+  │         ├── schema.ts                   # Shared TypeScript interfaces & SQLite
+  DDL
+  │         ├── seed2500.ts                 # Deterministic mulberry32(20261231) UAE
+  dataset generator
+  │         ├── repository.ts               # Unified async IAqionWorkforceRepo
+  contract
+  │         ├── indexedDbAdapter.ts         # Profile 1 zero-backend persistence
+  (Dexie.js)
+  │         └── apiAdapter.ts               # Profile 2 / Production Hono + Cloudflare
+  D1/R2 REST client
+  └── worker/
+        └── index.ts                        # Optional Profile 2 Cloudflare Worker
+  (Hono /api/v1/*)
+
+
+
+Unified Persistence & Edge API Contract (IAqionWorkforceRepo)
+Both Profile 1 (IndexedDB) and Profile 2 (Hono + Cloudflare D1) implement one identical async
+interface so upgrading from single-browser demo to multi-user cloud requires zero UI code
+changes:
+Logical Operation                    Profile 2 REST Endpoint (/api/v1/*)   Core Payload / Side Effects
+
+Employee CRUD & Docs                 GET/POST /api/v1/employees,           Validates 14-digit MoHRE Person
+                                     PATCH /api/v1/                        ID; recalculates expiry SLA
+                                     employees/:id/documents               buckets
+
+Camp/Site Transfer                   POST /api/v1/transfers,               Atomic bed swap; enforces MR
+                                     POST /api/v1/transfers/:id/           122/2026 density & supervisor
+                                     approve                               ratio; flags MoHRE sync
+
+Attendance & Timesheets              POST /api/v1/attendance/              Rejects overlapping entries and >
+                                     bulk, POST /api/v1/                   144h rolling 21-day hours
+                                     timesheets
+
+ESS Submissions                      GET/POST /api/v1/ess/                 Stores native RTL Arabic + EN
+                                     requests, POST /api/v1/ess/           gloss; propagates approvals to
+                                     requests/:id/decide                   Attendance/Payroll
+
+Monthly Payroll & WPS                POST /api/v1/payroll/runs,            Checks MR 340/2026 >= 85%
+                                     GET /api/v1/payroll/                  gate; streams CRLF .SIF; posts
+                                     runs/:id/sif, POST /api/v1/           balanced Finance JV
+                                     payroll/runs/:id/post-gl
+
+Journals & PDC State                 POST /api/v1/finance/                 Enforces Sum Dr = Sum Cr,
+                                     journals, POST /api/v1/               period locks, reversal-only edits,
+                                     finance/pdc/:id/transition            and automatic PDC JVs
+
+Demo State Reset                     POST /api/v1/demo/reset               Re-hydrates deterministic 2,500-
+                                                                           employee seed cleanly
+
+
+      Non-Functional Requirements (NFRs)
+          ●​ Performance: Virtualized rendering for tables > 100 rows; < 150ms seed boot; < 15ms
+             global search; < 200ms 2,500-employee payroll run.
+          ●​ Accessibility & Motion: WCAG AA contrast across Light Bento and Obsidian Dark; >=
+             44px touch targets; full keyboard nav; honors prefers-reduced-motion.
+          ●​ Sovereignty & Offline Demo: Zero third-party font or analytics requests; Profile 1
+             operates fully after initial page load.
+          ●​ Data Privacy (UAE PDPL): Shift-window-only geofence capture; explicit consent
+             tracking; 90-day coordinate auto-purge rule.
+          ●​ Audit & Ledger Integrity: Immutable audit_log on every approval, transfer, role
+             change, and payroll lock; posted JVs immutable (reversals only).
+
+
+      6.2 Cloudflare Workers with Static Assets & Persistence Profiles
+      Cloudflare officially recommends Cloudflare Workers with Static Assets for new SPAs and full-
+      stack deployments (up to 20,000 static files per Worker version; browser SPA navigation
+      served from edge cache with zero billable Worker invocations; selective /api/* routing via
+                        run_worker_first). Legacy Cloudflare Pages fallback is also supported with the identical ./
+                        dist/ output.
+
+
+Persistence Profile                     Runtime & Storage Stack            Cloudflare Cost & Quotas              Optimal Use Case
+
+Profile 1: Zero-Backend Instant         Cloudflare Workers Static Assets   $0/month on Cloudflare Free (up       Pre-sales client pitches, isolated
+Demo (MVP Default)                      (./dist/) + Browser IndexedDB      to 20,000 static files; zero Worker   sandbox evaluations, one-click
+                                        (Dexie.js) + Deterministic Seed    invocations for SPA nav)              Demo Reset, zero DB ops
+
+Profile 2: Shared Multi-User            Workers Static Assets + Hono       $0/month D1 Free (5 GB storage,       Multi-stakeholder UAT and full
+Pilot / Production                      Edge API (/api/*) + Cloudflare     5M reads/day, 100K writes/day);       2,500-staff enterprise production
+                                        D1 SQLite + R2 Document Vault      Paid D1 ($0.75/GB-mo, $0.001/M
+                                                                           reads, $1.00/M writes) + Workers
+                                                                           Paid ($5/mo) + R2 ($0 egress)
+
+
+                        Production wrangler.jsonc Configuration
+
+                          None‎
+                          {
+                               "$schema": "./node_modules/wrangler/config-schema.json",
+                               "name": "aqionworkforce-erp-mvp",
+                               "compatibility_date": "2026-12-31",
+                               "main": "./worker/index.ts", // Omit main & run_worker_first for Profile 1
+                          pure-static SPA
+                               "upload_source_maps": true,
+                               "assets": {
+                                    "directory": "./dist/",
+                                    "not_found_handling": "single-page-application",
+                                    "binding": "ASSETS",
+                                    "run_worker_first": ["/api/*"]
+                               },
+                               "vars": {
+                                    "APP_ENV": "sandbox",
+                                    "DEMO_DATA_BADGE": "Demo Sandbox · Sample data",
+                                    "DEFAULT_TIMEZONE": "Asia/Dubai",
+                                    "DEFAULT_THEME": "light"
+                               }
+                               // Optional Profile 2 / Production Cloudflare D1 & R2 bindings:
+                               // "d1_databases": [{ "binding": "DB", "database_name":
+                          "aqionworkforce_prod_db", "database_id": "<D1_ID>" }],
+                               // "r2_buckets": [{ "binding": "DOCS_BUCKET", "bucket_name": "aqionworkforce-
+                          docs-vault" }]
+                          }
+6.3 Secure Cloudflare Deployment Runbook & Scoped API Token Handoff
+Never exchange raw Cloudflare dashboard logins. Follow the Scoped API Token Handoff:
+
+
+   1.​ Issue Least-Privilege API Token: In Cloudflare Dashboard (My Profile -> API Tokens ->
+       Create Token), grant strictly Account: Workers Scripts: Edit, Account:
+       Workers Builds Configuration: Edit, Zone: Workers Routes: Edit (for
+       custom domain), and optionally Account: D1: Edit (Profile 2 only). Provide
+       CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, and the target subdomain.
+   2.​ Pre-Build Statutory & Type Verification: Run npm ci && npm run typecheck &&
+       npm run test:uae-engines && npm run build to verify TypeScript strictness,
+       pass all UAE Overtime/Gratuity/WPS/PDC tests, and confirm ./dist/assets/ bundles
+       local font files.
+   3.​ Deploy to Cloudflare Edge: Export secrets into runtime environment (never committed
+       to git) and execute npx wrangler deploy (Wrangler v4.20.0+ for
+       run_worker_first), or connect the repo in Cloudflare Workers Builds (npm run
+       build / npx wrangler deploy / preview_urls: true).
+   4.​ Custom Domain & Smoke Checks: Bind target URL via Workers Custom Domains (auto-
+       TLS), verify HTTP 200 SPA fallback across /workforce, /camps, /finance, /ess,
+       confirm zero third-party font network requests, and confirm the persistent Demo
+       Sandbox · Sample data pill renders cleanly.
+
+
+
+7. Acceptance Criteria, Pre-Ship UI/UX Gate & Risk Register
+
+7.1 Six Closed-Loop Interactive Verification Scripts (MVP Exit Criteria)
+   1.​ Script 1 — Atomic Camp-to-Site Transfer & MR 122/2026 Compliance: Open Camps,
+       verify Mussafah ICAD Camp D shows Review (480 workers, 2/3 supervisors), assign
+       3rd supervisor, and approve a pending Camp Transfer from Al Muhaisnah Camp A to Al
+       Quoz Camp B. Pass: Source occupancy decrements, destination bed increments,
+       immutable GST receipt + MoHRE flag appear, Review Deck count drops by 1, and Camp
+       D flips to Verified.
+   2.​ Script 2 — ESS OT -> Approval -> Monthly Payroll -> WPS .SIF -> GL Post: Switch to
+       ESS worker EMP-1042, submit 4h Daytime OT with Arabic note; switch to Payroll
+       Officer, approve OT (verify RTL + EN gloss), run Dec 2026 Monthly Payroll for 2,500
+       staff (< 500ms), clear pre-seeded sub-85% deduction and IBAN alerts, download .SIF,
+       click Post Payroll to Finance. Pass: Exported .SIF passes strict 10-field CRLF
+       validation (SCR-07 = 2500, SCR-08 === Sum(EDR Fixed + Variable)), balanced
+       Payroll Accrual JV posts into Finance, and Trial Balance delta = AED 0.00.
+   3.​ Script 3 — Exit Clearance, FDL 33/2021 Gratuity & Employee Re-Join: Initiate exit for
+       seeded 6.33-yr supervisor (Basic AED 4,500, 15 unpaid leave days, 12 unused annual
+       leave days, AED 1,200 loan) and complete all 4 department clearances. Pass: Final
+       Settlement unlocks only after clearance, computes exact Gratuity AED 21,729.45,
+       Leave Encashment AED 1,800.00, Net Settlement AED 22,329.45 with 14-day SLA
+                badge, exports printable PDF, and supports Employee Re-Join with fresh tenure start
+                date.
+         4.​ Script 4 — PDC Bounce Reversal & Financial Statements: Open Finance > PDC
+                Register, select deposited customer PDC (AED 45,000), execute Mark Bounced
+                (Post-Deposit) with AED 100 return fee. Pass: Posts Dr Accounts Receivable
+                45,000 / Cr Bank Account 45,000 + bank-charge JV, reopens original AR invoice
+                with original aging date, updates Bank Reconciliation, and preserves Assets =
+                Liabilities + Equity.
+         5.​ Script 5 — Document Expiry & Missing Docs Remediation: Filter Workforce >
+                Document Expiries to 0-30 Days, renew Residency Visa (+2 years) in Decision
+                Inspector. Pass: Status flips from Blocked/Review to Verified, counters decrement,
+                and change persists across full reload (F5).
+         6.​ Script 6 — Dual-Theme, Arabic RTL, Keyboard & Responsive Sweep: Toggle Light
+                Bento <-> Obsidian Dark, enable Arabic RTL mode, test Cmd/Ctrl+K (EMP-1042,
+                Sonapur, PDC), navigate tabs with Arrow keys, and sweep viewports at 1440px,
+                1100px, 800px, 620px, and 375px. Pass: Zero horizontal overflow, pixel-locked
+                1.68fr : 1fr Bento seam, IDs/IBANs/phones remain dir="ltr" inside RTL, all tap
+                targets >= 44px.
+
+
+      7.2 Mandatory AqionLabs V2.0 7-Point Pre-Ship UI/UX Gate Checklist
+         ●​ Floating Top Shell Parity (left brand lockup + Cmd/Ctrl+K pill; center 44px #FFFFFF
+                capsule with 6 tabs & #0B101A active pill; right status dot + Theme + Arabic RTL +
+                Operator Avatar).
+         ●​ Bento Alignment (Row 1 and Row 2 lock on exact 1.68fr : 1fr vertical seam, 16px
+                gutters, 24px outer radii).
+         ●​ Dual-Theme WCAG AA Fidelity (Light Bento #EFF1F5 and Obsidian Dark #090B14).
+         ●​ Tabular & Bilingual Craft (tabular-nums, GST/Dubai timestamps, self-hosted IBM
+                Plex Sans Arabic RTL + EN gloss).
+         ●​ Evidence-Only Operational Views (zero marketing/3D filler in Tabs 2–6; subtle gradient
+                outlines strictly on automated compliance/AI suggestions).
+         ●​ Full Responsive Sweep (1440px, 1100px, 800px, 620px, 375px, >= 44px tap targets,
+                active-record preservation).
+         ●​ Honest Demo Framing (persistent Demo Sandbox · Sample data pill until live D1/R2
+                cutover).
+
+
+      7.3 Core Engineering & Statutory Risk Register
+                                                                             Mitigation Built into
+Risk Category                           Operational Impact & Root Cause
+                                                                             AqionWorkforce ERP
+
+MR 340/2026 WPS Cut-Off &               Abolition of 15-day grace period &   Automated Day -3 Payroll Cut-Off
+Rejections                              30-day new-hire exemption            Lock, continuous onboarding
+                                        means one malformed IBAN or          MOD-97 IBAN & 14-digit MoHRE
+                                                                    Mitigation Built into
+Risk Category                   Operational Impact & Root Cause
+                                                                    AqionWorkforce ERP
+
+                                late approval risks Day 5 work-     ID checks, contract-to-WPS
+                                permit freezes                      variance checks, and 85% floor
+                                                                    pre-checks
+
+UAE PDPL Location Privacy       Continuous off-shift GPS tracking   Shift-window-only GPS capture,
+Exposure                        violates FDL 45/2021                mandatory signed consent doc in
+                                proportionality & transparency      Workforce, automated 90-day
+                                obligations                         coordinate purge
+
+Accounting Ledger & PDC Drift   Mutating posted journals or         Append-only posted journals
+                                booking uncleared PDCs as liquid    (reversals only), hard period
+                                cash corrupts Bank Rec & Balance    locks, strict separation of 1003
+                                Sheet                               PDC Receivable / 1004
+                                                                    Security Deposits from 1002
+                                                                    Bank Account
+
+Peak Morning Attendance Write   2,500 workers checking in 06:00–    Buffer site muster-rolls & Kiosk/
+Bursts                          06:30 GST can spike concurrent      biometric batches via Cloudflare
+                                SQLite writes                       Queues writing batched
+                                                                    transactions (up to 250 records/
+                                                                    tx) into D1 with offline supervisor
+                                                                    caching
+
+Legacy Master-Data              Duplicate Emirates IDs, swapped     Mandatory pre-migration
+Contamination                   MoHRE Person IDs, or                validation scripts during Phase 2
+                                mismatched Basic/Allowance          blocking import until 100% of
+                                splits cause Month-1 WPS failure    active staff pass schema &
+                                                                    MOD-97 checks
+

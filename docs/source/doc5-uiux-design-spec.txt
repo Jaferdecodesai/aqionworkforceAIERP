@@ -1,0 +1,632 @@
+AqionWorkforce ERP — Document 5:
+UI/UX Design Specification & Deep
+Emerald Brand System (V2.1)
+Standalone Design Architecture, Brand Identity, Dual-Theme Token System &
+Screen Blueprints (2,500-Employee / 25-User UAE Edition)​
+Prepared by AqionLabs FZ-LLC | Evolved from AqionLabs Unified Dashboard UI/UX
+Reference System V2.0
+
+
+
+Executive Overview
+This UI/UX Design Specification defines the complete visual identity, brand logo
+system, dual-theme color architecture, component anatomy, bilingual English/Arabic
+RTL interaction rules, and module-by-module screen blueprints for AqionWorkforce
+ERP.
+
+
+Building directly upon the AqionLabs Unified Dashboard UI/UX Reference System
+V2.0 (established on aqionvoxportal.aqionlabs.ai), this V2.1 Workforce Edition
+preserves 100% of AqionLabs' signature floating chrome, pixel-locked grid
+proportions, and evidence-first enterprise restraint while introducing two decisive
+upgrades:
+
+
+   ●​ Deep Emerald Gradient Brand Identity: Replaces legacy Sapphire Blue and
+       Obsidian Indigo accents completely with a unified Deep Emerald Green
+       gradient (#04231D -> #064E3B -> #047857 -> #10B981) across Light
+       Bento cards, Obsidian Dark active highlights, sparklines, compliance outlines,
+       and primary action CTAs—visually differentiating AqionWorkforce ERP from
+       AqionVox (Sapphire) and AqionBase (Burnt Amber).
+   ●​ High-Scale ERP Usability Upgrades (V2.1): Elevates information hierarchy,
+       inline spatial routing, statutory compliance verification bars, queue filter counts,
+       and mobile-first worker ESS ergonomics so 25 back-office operators can
+       manage 2,500 employees, 5 labor camps, 12 project sites, UAE WPS payroll,
+       and double-entry PDC accounting without clutter or cognitive fatigue.
+                    1. Brand Identity & Logo Specification (AqionWorkforce
+                    ENTERPRISE ERP)
+
+                    1.1 Logo Concept & Symbolism
+                    The AqionWorkforce ERP brand mark pairs precision enterprise engineering with
+                    workforce connectivity:
+
+
+                       ●​ Hexagonal Workforce Monogram: A rounded hexagonal structural shield
+                            housing a geometric letter "A" (AqionLabs) integrated with interconnected
+                            workforce grid nodes—symbolizing unified governance across employees,
+                            labor camps, project sites, payroll, and accounting ledgers.
+                       ●​ Gradient Direction: Linear diagonal emerald gradient (145deg) moving from
+                            Deep Forest (#04231D) through Imperial Emerald (#064E3B) and Core Emerald
+                            (#047857) to Luminous Mint Emerald (#10B981).
+                       ●​ Wordmark Typography: Clean geometric sans-serif (DM Sans Bold / SemiBold)
+                            displaying AqionWorkforce with "Aqion" in Obsidian Ink (#0E1421 in Light
+                            Mode / #F4F6FC in Dark Mode) and "Workforce" accented in Core Emerald
+                            (#047857 in Light Mode / #34D399 in Dark Mode), anchored above a tracked
+                            uppercase subtitle ENTERPRISE ERP (#4B5568 / #A9B4CC, letter-spacing
+                            +0.14em).
+
+
+                    1.2 Logo Lockup Variants & Usage Guidelines
+
+Variant                         Composition                       Primary Placement                 Minimum Size & Clearspace
+
+Primary Horizontal Lockup       Emerald hexagonal emblem          Top-left floating shell (Light    Min height 28px (digital) /
+(Light BG)                      (left) + AqionWorkforce           Bento), login portal, client      10mm (print); clearspace >=
+                                (#0E1421 + #047857) +             proposals, PDF payslips &         0.5x emblem height
+                                ENTERPRISE ERP (#4B5568)          reports
+
+
+Primary Horizontal Lockup       Identical emerald gradient        Top-left floating shell           Min height 28px; ensure
+(Dark BG)                       emblem + AqionWorkforce           (Obsidian Dark Mode),             contrast ratio >= 7:1 against
+                                (#F4F6FC + #34D399) +             executive dark decks              #090B14 / #0F1221
+                                ENTERPRISE ERP (#A9B4CC)
+
+Compact Emblem Mark             Standalone rounded                Mode B 64px vertical icon rail,   Min size 24px x 24px
+                                hexagonal emerald shield (no      mobile ESS header, browser
+                                text)                             favicon (32px/180px), PWA
+                                                                  app icon
+Variant                      Composition                        Primary Placement                Minimum Size & Clearspace
+
+Monochrome Print Stamp       Solid #0E1421 or #064E3B           Black-and-white laser-printed    Min height 24px / 8mm
+                             vector mark without gradient       MoHRE warning letters,
+                                                                clearance vouchers, bank
+                                                                deposit slips
+
+
+                  Logo Don'ts: Never apply drop shadows, 3D bevels, outline strokes around the
+                  wordmark, stretched aspect ratios, or place the dark-text lockup directly on saturated
+                  emerald backgrounds.
+
+
+
+                  2. Five Non-Negotiable Design Laws & V2.1 Improvements
+                  AqionWorkforce ERP enforces every law of the AqionLabs Design Standard while
+                  adding targeted operational enhancements over the baseline V2.0 reference:
+
+
+                  2.1 The Five Non-Negotiable Design Laws
+                     1.​ Evidence First: Operational screens (Tabs 2–6) show strictly verified records,
+                         chronological audit timelines, geofence coordinates, signed receipts, and
+                         balanced double-entry ledger lines. Decorative 3D illustrations and stock
+                         imagery are prohibited; gradients are strictly reserved for Mode A Hero Bento
+                         cards, primary confirmation CTAs, and subtle outlines around automated
+                         compliance/AI checks.
+                     2.​ Text + Color Status: Every status indicator must pair a 6px circular semantic
+                         dot with an explicit text label (Verified, Review, Blocked, Match)—never
+                         color alone and never ambiguous icon-only badges.
+                     3.​ Floating Capsule Chrome: Top navigation floats as discrete 44px-tall pills
+                         (9999px border radius) with 16px horizontal rhythm directly over the canvas.
+                         Heavy full-width dark headers and stacked horizontal sub-navigation bars are
+                         prohibited.
+                     4.​ Pixel-Locked Bento Grid: On wide desktop (>= 1280px, max-width: 1680px
+                         centered), Mode A Row 1 and Row 2 share the exact 1.68fr : 1fr (62.5% /
+                         37.5%) vertical axis seam with uniform 16px gutters and 24px outer card radii.
+                     5.​ UAE Bilingual & Tabular Craft: Bundle DM Sans and IBM Plex Sans Arabic
+                         locally (zero third-party font CDNs). Render every KPI, AED currency amount,
+                         percentage, and GST / Dubai timestamp in font-variant-numeric:
+                         tabular-nums. Render Arabic worker inputs right-aligned in native dir="rtl"
+                         paired with an inline English gloss line underneath.
+                    2.2 V2.1 Upgrades Over Baseline V2.0 Design
+
+                              Baseline V2.0 Reference       Upgraded AqionWorkforce
+Design Dimension              (AqionVox Blue)               ERP V2.1 (Deep Emerald)         Operational Value Delivered
+
+Dual-Theme Brand Cohesion     Sapphire Blue hero (#0C1A45   Unified Deep Emerald            Eliminates blue/purple visual
+                              -> #4B73D7) + Indigo dark     Gradient (#04231D ->            disconnect between Light and
+                              accent (#6E5CF6)              #10B981) in Light Mode +        Dark modes; builds immediate
+                                                            Luminous Emerald                green-emerald brand
+                                                            (#10B981 / #34D399) active      recognition
+                                                            tabs, borders, and CTAs in
+                                                            Obsidian Dark Mode
+
+Hero Telemetry Readability    Headline count + vertical     Adds subtle translucent         Executives read workforce
+                              lollipop bars                 micro-gridlines, live present   scale (2,500) and real-time
+                                                            today sub-counter (2,462        attendance health in under 2
+                                                            present today),                 seconds
+                                                            glassmorphic attendance
+                                                            delta pill (+98.4%), and
+                                                            pinned floating white tooltip
+
+3-Layer Review Deck Density   Single-line summary inside    Upgrades foreground mint-       Allows immediate approval
+                              foreground card               tinted card (#ECFDF5) with      triage of transfers, ESS
+                                                            inline spatial routing (Al      requests, and PDCs without
+                                                            Quoz Camp B -> Al               opening modal overlays
+                                                            Muhaisnah Camp A, Room
+                                                            14B -> Bed 3A, Site:
+                                                            Downtown) + inline < 1 of
+                                                            14 > pager
+
+2x2 Micro-KPI Sparklines      Raw channel volumes only      Adds capacity/compliance        Unifies HR, Camps, WPS
+                                                            ratios (2,491 / 2,500           Payroll, and Finance PDC
+                                                            staff, 18 cheques held,         liquidity on one executive
+                                                            100% operational) +             view
+                                                            terminal-dot emerald curved
+                                                            sparklines
+
+Mode B Active Queue Triage    Flat queue list cards         Adds pill-count filter tabs     Accelerates operator
+                                                            (All (52), Review (14),         scanning across 2,500-
+                                                            Verified), active emerald       worker and multi-camp
+                                                            glow border                     queues
+                               Baseline V2.0 Reference         Upgraded AqionWorkforce
+Design Dimension               (AqionVox Blue)                 ERP V2.1 (Deep Emerald)        Operational Value Delivered
+
+                                                               (rgba(16,185,129,0.22)),
+                                                               and inline statutory breach
+                                                               callouts (Ratio alert:
+                                                               240:1 vs Target <=
+                                                               200:1)
+
+Statutory Verification Strip   Generic AI agent check          Dedicated emerald-outlined     Visually isolates deterministic
+                               banner                          Compliance Verification Bar    UAE legal validations from
+                                                               (MR 122/2026 · PDPL            chronological field/worker
+                                                               Geofence · Bed Capacity        events
+                                                               or MR 340/2026 85% ·
+                                                               MOD-97 IBAN · MoHRE ID)
+                                                               pinned at top of Evidence
+                                                               Canvas
+
+Decision Inspector             Single primary action button    Adds Origin -> Destination     Prevents erroneous approvals
+Ergonomics                                                     route card, pre-flight         (e.g., room overcrowding or
+                                                               compliance checklist,          invalid WPS batches) while
+                                                               immutable GST audit trail      preserving one-click speed
+                                                               block, rich emerald gradient
+                                                               primary CTA (Approve &
+                                                               Update MoHRE ->), and
+                                                               secondary escape hatch
+                                                               (Defer to HR / Request
+                                                               Info)
+
+
+
+                      3. Complete Dual-Theme Color System & Production CSS
+                      Tokens
+
+                      3.1 Color Palette Matrix
+
+                               Light Bento Mode (Default Tab   Obsidian Dark Mode (Default
+Token Role                     1)                              Tabs 2–6)                      Usage Rule
+
+Canvas Background              #EFF1F5 (Cool Mist              #090B14 (Obsidian Void)        Outer viewport surface
+                               Alabaster)                                                     behind floating pills & cards
+                            Light Bento Mode (Default Tab   Obsidian Dark Mode (Default
+Token Role                  1)                              Tabs 2–6)                     Usage Rule
+
+Operational Pane / Rail     #FAF9F7 (Warm Alabaster)        #0F1221 (Deep Obsidian        Mode B 64px icon rail and
+                                                            Pane)                         pane shells
+
+Card / Pill Surface         #FFFFFF (Pure White)            #161A2E (Elevated Slate       Floating nav capsule, Activity
+                                                            Card)                         Feed, KPI cards, Queue cards
+
+Active / Tinted Surface     #ECFDF5 (Soft Mint Tint)        #102A24 (Deep Emerald Tint)   Foreground Review Deck
+                                                                                          card; selected active Queue
+                                                                                          card
+
+Primary Ink (H1 / KPIs)     #0E1421                         #F4F6FC                       Display headers, KPI
+                                                                                          numerals, primary actor
+                                                                                          names
+
+Secondary / Muted Ink       #4B5568 / #7C869B               #A9B4CC / #7A86A1             Subtitles, inactive nav tabs,
+                                                                                          timestamps, axis ticks
+
+Hairline Border / Divider   #E2E6EC                         #252C48                       1px card outlines, table rows,
+                                                                                          feed dividers
+
+Product Hero Gradient       145deg: #04231D ->              145deg: #04231D ->            Mode A Hero Telemetry &
+                            #064E3B -> #047857 ->           #064E3B -> #047857 ->         Review Deck cards
+                            #10B981                         #10B981
+
+Primary Action / Accent     #0B101A (Nav Pill) / #047857    #10B981 (Active Glow) /       Active states, sparklines,
+                            (Accent)                        135deg #059669 ->             focus rings, confirm buttons
+                                                            #10B981 (CTA)
+
+Status: Verified / Match    Dot #15803D · BG #DCFCE7        Dot #10B981 · BG              Confirmed records, compliant
+                                                            rgba(16,185,129,0.14)         camps, cleared PDCs
+
+Status: Review / Pending    Dot #B45309 · BG #FEF3C7        Dot #F59E0B · BG              Pending approvals, 0–30d doc
+                                                            rgba(245,158,11,0.14)         expiries, MR 122 alerts
+
+Status: Blocked / Stop      Dot #BE123C · BG #FFE4E6        Dot #F43F5E · BG              Expired visas, >144h OT
+                                                            rgba(244,63,94,0.14)          breach, sub-85% WPS block
+3.2 Drop-In Production CSS Variables (src/styles/aqion-
+tokens.css)
+
+ None‎
+ /* AqionWorkforce ERP — V2.1 Deep Emerald Production Design Tokens */
+ :root {
+   /* Locked Neutral Surfaces & Ink */
+   --aq-canvas: #EFF1F5;
+   --aq-pane-warm: #FAF9F7;
+   --aq-surface: #FFFFFF;
+   --aq-ink: #0E1421;
+   --aq-obsidian: #0B101A;
+   --aq-ink-secondary: #4B5568;
+   --aq-ink-muted: #7C869B;
+   --aq-border: #E2E6EC;
+
+
+   /* Deep Emerald Brand & Gradient Identity (Replaces Sapphire Blue) */
+   --aq-hero-grad: linear-gradient(145deg, #04231D 0%, #064E3B 38%, #047857 68%,
+ #10B981 100%);
+   --aq-cta-grad: linear-gradient(135deg, #047857 0%, #10B981 100%);
+   --aq-deck-back: #34D399;
+   --aq-deck-mid: #A7F3D0;
+   --aq-surface-tint: #ECFDF5;
+   --aq-accent: #047857;
+   --aq-accent-hover: #065F46;
+   --aq-accent-soft: #D1FAE5;
+
+
+   /* Semantic Status Pills (ALWAYS pair 6px circular dot + explicit label) */
+   --aq-status-match: #047857;    --aq-status-match-bg: #D1FAE5;
+   --aq-status-verified: #15803D; --aq-status-verified-bg: #DCFCE7;
+   --aq-status-review: #B45309;   --aq-status-review-bg: #FEF3C7;
+   --aq-status-stop: #BE123C;     --aq-status-stop-bg: #FFE4E6;
+
+
+   /* Pixel-Locked Geometry & Sovereign Self-Hosted Typography */
+   --aq-r-card: 24px;
+   --aq-r-deck-front: 20px;
+   --aq-r-inner: 16px;
+   --aq-r-tooltip: 14px;
+   --aq-r-control: 10px;
+   --aq-r-pill: 9999px;
+   --aq-gutter: 16px;
+   --aq-nav-h: 44px;
+   --aq-rail-w: 64px;
+   --aq-queue-w: 272px;
+   --aq-inspector-w: 360px;
+     --aq-max-w: 1680px;
+     --aq-font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+     --aq-font-ar: 'IBM Plex Sans Arabic', 'Noto Sans Arabic', sans-serif;
+     --aq-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+ }
+
+
+ [data-theme="obsidian"] {
+     --aq-canvas: #090B14;
+     --aq-pane-warm: #0F1221;
+     --aq-surface: #161A2E;
+     --aq-surface-tint: #102A24;
+     --aq-ink: #F4F6FC;
+     --aq-ink-secondary: #A9B4CC;
+     --aq-ink-muted: #7A86A1;
+     --aq-border: #252C48;
+
+
+     /* Luminous Emerald Dark Accents (Replaces Indigo #6E5CF6) */
+     --aq-accent: #10B981;
+     --aq-accent-hover: #34D399;
+     --aq-accent-glow: rgba(16, 185, 129, 0.22);
+     --aq-cta-grad: linear-gradient(135deg, #059669 0%, #10B981 100%);
+     --aq-status-match: #34D399;    --aq-status-match-bg: rgba(52, 211, 153,
+ 0.14);
+     --aq-status-verified: #10B981; --aq-status-verified-bg: rgba(16, 185, 129,
+ 0.14);
+     --aq-status-review: #F59E0B;   --aq-status-review-bg: rgba(245, 158, 11,
+ 0.14);
+     --aq-status-stop: #F43F5E;     --aq-status-stop-bg: rgba(244, 63, 94, 0.14);
+ }
+
+
+
+
+4. Typography, Bilingual Arabic RTL Craft & Tabular
+Standards
+To guarantee zero-FOUT speed and complete UAE data sovereignty with zero third-
+party CDN calls, bundle @fontsource/dm-sans (weights 400, 500, 600, 700) and
+@fontsource/ibm-plex-sans-arabic (weights 400, 500, 600, 700) directly inside ./
+dist/assets/.
+                                  4.1 Type Scale Specification
+
+Role                         Size / Weight                     Line-Height / Tracking            Numeric Style               Where Used
+
+Hero KPI Numeral             48–56px / 500                     1.05 / -0.03em                    tabular-nums                Mode A Hero Bento metrics
+                                                                                                                             (2,500, 14 pending)
+
+Page Display (H1)            34–40px / 500                     1.12 / -0.03em                    Standard                    Main page heading below live
+                                                                                                                             Dubai date eyebrow
+                                                                                                                             (Workforce overview)
+
+Micro-KPI Numeral            32–36px / 500                     1.10 / -0.025em                   tabular-nums                2x2 sparkline cards (94.2%,
+                                                                                                                             12, 99.6%, AED 1.4M)
+
+Card / Pane Heading (H2)     16–18px / 600                     1.30 / -0.015em                   Standard                    Recent activity, Active
+                                                                                                                             Queue, Evidence Canvas,
+                                                                                                                             Decision Inspector
+
+Arabic Evidence Primary      16–17px / 500                     1.55 / 0                          Native RTL                  Worker ESS requests, Arabic
+                                                                                                                             HR circulars, Arabic names
+
+Body / Table Row Primary     14px / 500–600                    1.45 / 0                          tabular-nums (amount…       Employee names, nav tabs,
+                                                                                                                             queue titles, ledger
+                                                                                                                             descriptions
+
+Metadata / Eyebrow           12–13px / 400                     1.40 / 0                          tabular-nums                Thursday, 31 December
+                                                                                                                             2026 · Dubai, < 1 of 14
+                                                                                                                             >, EN gloss lines
+
+Micro-Label / Axis / Badge   11px / 500                        1.30 / +0.02em                    tabular-nums                ENTERPRISE ERP, 10:31
+                                                                                                                             GST, Cmd+K badge, status pills
+
+
+                                  4.2 Bilingual English + Arabic RTL Behavioral Rules
+                                     ●​ Instant Global RTL Mirroring: Clicking the circular ‫ ع‬pill in the top-right chrome
+                                          flips document.documentElement.dir = "rtl" and switches primary font
+                                          priority to IBM Plex Sans Arabic. Capsule tab order, rail position, chevron
+                                          directions (< / >), and horizontal padding mirror automatically via CSS logical
+                                          properties (padding-inline, margin-inline, border-inline-start).
+                                     ●​ BiDi LTR Isolation: Employee IDs (EMP-1042), MoHRE 14-digit Person IDs
+                                          (00915012345663), UAE IBANs (AE16...), phone numbers (+971 50...), GPS
+                                          coordinates (24.3412° N, 54.4981° E), and cheque numbers (PDC-08821)
+      are always wrapped in <span dir="ltr" class="tabular-nums"> so digits
+      never invert in Arabic mode.
+   ●​ Native Arabic + EN Gloss Evidence Cards: Any worker-submitted Arabic text in
+      ESS, Attendance, or Camps renders right-aligned inside a dedicated surface
+      block at 16–17px with a structured EN: translation gloss directly below and a
+      Dubai GST timestamp.
+
+
+
+5. Layout Architecture: Mode A (Executive Bento) & Mode
+B (3-Pane Execution)
+
+5.1 Shared Floating 44px Top Shell (Three-Zone Anatomy)
+Always floats cleanly above the canvas with 16px vertical breathing room and zero
+full-width slab background:
+
+
+   ●​ Left Zone: Floating white/dark pill (h: 44px, r: 9999px) housing the emerald
+      hexagonal logo mark + two-line AqionWorkforce / ENTERPRISE ERP
+      wordmark + integrated Command Search trigger (Search staff, camps,
+      PDCs + Cmd+K keycap).
+   ●​ Center Zone: Single floating capsule (h: 44px, p: 4px, r: 9999px) strictly
+      capped at 6 concise tabs: Overview · Workforce · Camps · Attendance ·
+      Payroll · Finance. Active tab uses solid #0B101A fill with white text in Light
+      Mode and luminous emerald pill (#047857 / #10B981 gradient with #FFFFFF
+      text) in Obsidian Dark Mode.
+   ●​ Right Zone: Floating utility capsule (h: 44px, r: 9999px) containing:
+          ○​ Honest Environment Pill (• Demo Sandbox · Sample data with green
+               dot in MVP mode; switches to • Production · UAE-North post-
+               cutover).
+          ○​ Circular Theme Toggle (36px Light Bento <-> Obsidian Dark).
+          ○​ Circular Arabic RTL Toggle (36px ‫)ع‬.
+          ○​ Circular Operator Avatar (36px, solid #0B101A / #1E233D) opening the
+               Demo Persona Switcher (7 RBAC roles + live ESS Worker Portal + one-
+               click Demo Reset).
+
+
+5.2 Mode A — Executive Bento Overview (Overview Tab)
+   ●​ Header Row: Date eyebrow (Thursday, 31 December 2026 · Dubai) + H1
+      (Workforce overview) on left; solid obsidian pill CTA (Review queue ↗) on
+      right.
+   ●​ Row 1 (Locked 1.68fr : 1fr Split, 16px Gutter, 24px Radius):
+          ○​ Hero Left (62.5%): Deep Emerald Gradient card featuring TOTAL
+             ACTIVE WORKFORCE micro-eyebrow, 2,500 Hero KPI numeral, 2,462
+             present today sub-line, +98.4% attendance glass pill, Last 30
+             days ▾ filter, subtle translucent gridlines, and 30 rounded-cap white
+             lollipop stems (3–4px width, rgba(255,255,255,0.75), active stem
+             pure #FFFFFF) with a floating white tooltip (r: 14px) displaying 2,462
+             present · 30 Dec 2026.
+          ○​ Hero Right (37.5%): Deep Emerald Gradient card displaying PENDING
+             APPROVALS + 14 pending above a 3-Layer Stacked Review Deck
+             (#34D399 back peek, #A7F3D0 mid peek, #ECFDF5 crisp foreground
+             card, r: 20px) displaying item title (Camp Transfer · EMP-1042),
+             spatial route (Al Quoz Camp B -> Al Muhaisnah Camp A), room/site
+             detail, inline < 1 of 14 > pager, and direct deep-link chevron.
+   ●​ Row 2 (Exact Same 1.68fr : 1fr Vertical Alignment):
+          ○​ Bottom Left (62.5%): Pure white Recent activity card (r: 24px)
+             with View all -> link and 4-zone rows separated by 1px #E2E6EC
+             hairlines: (1) 40px avatar/module badge + 2-line Actor/ID, (2) Context
+             summary, (3) Semantic dot+text status pill (Review, Verified,
+             Blocked), (4) Tabular GST timestamp + > deep-link chevron.
+          ○​ Bottom Right (37.5%): 2x2 grid of crisp white Micro-KPI cards (r:
+             24px, p: 20px, 16px gap) with 32px emerald-tinted icon squares (r:
+             10px), tabular numerals, curved 2px emerald SVG sparklines with
+             glowing terminal dots, and sub-metric labels:
+                 ■​ Camp Capacity: 94.2% (+1.2% vs prior)
+                 ■​ Sites Active: 12 (100% operational)
+                 ■​ WPS Ready: 99.6% (2,491 / 2,500 staff)
+                 ■​ PDC Vault: AED 1.4M (18 cheques held)
+
+
+5.3 Mode B — 3-Pane Operational Execution Shell (Tabs 2–6)
+Defaults to Obsidian Dark Mode (#090B14) for prolonged high-density operator
+comfort, with instant 1-click switching to Warm Alabaster (#FAF9F7). Each column
+scrolls independently:
+
+
+   ●​ Column 1 — Slim Icon Rail (64px): Sub-module navigation icons with a 3px
+      luminous emerald left active bar and tooltip labels on hover; bottom-anchored
+      settings/filter button.
+   ●​ Column 2 — Active Queue (272px): Header with total pending counter, pill-
+      count filter chips (All (52), Review (14), Verified), and virtualized
+                     selectable cards (@tanstack/react-virtual for 2,500-row lists). Selected
+                     card activates an emerald border (#10B981) and subtle emerald glow tint
+                     (#102A24).
+                  ●​ Column 3 — Evidence Canvas (Fluid 1fr):
+                        ○​ Breadcrumb header (e.g., Camps / Abu Dhabi / Mussafah ICAD
+                           Camp D).
+                        ○​ Pinned Statutory Verification Bar: Emerald-gradient-outlined horizontal
+                           strip showing real-time deterministic engine checks (e.g., COMPLIANCE
+                           CHECKS: ✓ MR 122/2026 · ✓ PDPL Geofence · ✓ Bed
+                           Capacity).
+                        ○​ Chronological Evidence Timeline: Timestamped (GST) structured cards
+                           separating verified field events (GPS coordinates, bed capacity audits,
+                           signed receipts) from bilingual worker submissions (native RTL Arabic +
+                           EN gloss) and highlighted amber/rose compliance alerts.
+                  ●​ Column 4 — Sticky Decision Inspector (360px):
+                        ○​ Header + semantic status badge (PENDING TRANSFER, READY TO POST,
+                           BLOCKED).
+                        ○​ Subject Summary Card (Avatar/Initials, Name, EMP-XXXX, MoHRE ID).
+                        ○​ Structured Diff / Impact Card (e.g., Al Quoz Camp B -> Al
+                           Muhaisnah Camp A · Block A · Room 104 · Bed 3, or Net
+                           Settlement AED 22,329.45 breakdown, or Dr 1200 AR / Cr 1002
+                           Bank PDC preview).
+                        ○​ Pre-Flight Compliance Checklist (checkmarks + amber warnings).
+                        ○​ Immutable Audit Trail metadata (Initiated by, Timestamp GST,
+                           Reason).
+                        ○​ Primary Emerald Gradient CTA (h: 44px, r: 10px, Approve &
+                           Update MoHRE ->) with prerequisite helper caption underneath, plus a
+                           muted Secondary Action (Defer to HR / Request Info).
+
+
+
+                6. Module-by-Module Screen Blueprint (All 6 Tabs + Free
+                Mobile ESS)
+                                                          Center Evidence Canvas            Sticky 360px Inspector
+Tab / Surface            64px Icon Rail Sub-Views         Layout                            Primary Controls
+
+1. Overview              Mode A Bento (No rail)           30-day attendance lollipop        Deep-links directly into the
+                                                          chart + Recent Activity feed +    selected record in Tabs 2–6
+                                                  Center Evidence Canvas           Sticky 360px Inspector
+Tab / Surface   64px Icon Rail Sub-Views          Layout                           Primary Controls
+
+                                                  3-layer Review Deck + 2x2
+                                                  Micro-KPI sparklines
+
+2. Workforce    Directory (2,500 virtualized) ·   Employee statutory header        Verify/Renew Document ·
+                Doc Expiries · Missing Docs ·     (14d MoHRE ID, EID, Visa,        Approve Role/Salary Change ·
+                Role Changes · Warning/           Contract) + 7-doc compliance     Export Bilingual Mail-Merge
+                Appreciation Letters · Exit &     matrix + chronological HR/       PDF · Sign Clearance ·
+                Clearance · Final Settlement ·    letter timeline + 4-dept         Approve Gratuity Settlement ·
+                Re-Join · HR Help Desk            Clearance tracker                Execute Re-Join
+
+3. Camps        Camp & Bed Allocation ·           4-level Camp->Block->Room-       Assign/Reassign Bed · Assign
+                Headcount Reports · Site          >Bed visual occupancy grid       MR 122/2026 Supervisor ·
+                Manpower Quotas · Daily           (m2/bed indicator) · 12-site     Approve Atomic Camp/Site
+                Work & Tasks · PDPL               trade variance bars · Daily      Transfer (Approve & Update
+                Geofence Evidence ·               crew task logs · Geofence        MoHRE ->) · Export Camp/Site
+                Transfers Queue                   shift-window evidence            PDF
+
+4. Attendance   Daily Muster Roll · Individual    Site bulk muster-roll matrix ·   Bulk Confirm Shift · Approve
+                Timesheets · OT & 144h Cap        Task-linked daily timesheet      OT (1.25x/1.50x) or Substitute
+                Monitor · Leave Management ·      bars (blocking overlaps &        Rest Day · Resolve Out-of-
+                Kiosk Mode Simulator · ESS        >144h/3-wk) · Ramadan 6h         Radius Geofence · Approve
+                Requests Queue                    policy indicator · Bilingual     ESS Leave/Loan/Ticket
+                                                  Arabic+EN ESS ticket cards
+
+5. Payroll      Salary Time Cards ·               2,500-worker virtualized         Lock Time Cards · Run 2,500-
+                Components & Formulas ·           payroll register · MR            Worker Web Worker Batch ·
+                Allowances/Deductions &           340/2026 Compliance Gate         Attach Sub-85% Deduction
+                Advances · Monthly & Off-         (>= 85% floor, MOD-97 IBAN,      Proof · Download .SIF &
+                Cycle Runs · WPS .SIF             AED 6,000 Emirati check) ·       Bilingual PDF Payslips · Post
+                Generator · Payslips & Reports    Multi-bank .SIF preview &        Payroll to Finance ->
+                                                  split summary
+
+6. Finance      Chart of Accounts · Journal       IFRS UAE COA tree · Append-      Post or Reverse Journal (no
+                Entries · Payments &              only double-entry voucher        destructive edits) · Approve
+                Receipts · Camp Petty Cash ·      table · 6-State PDC & Security   Petty Cash · Match Bank
+                Bank Reconciliation · AP/AR       Cheque lifecycle board (6-       Statement Line · Transition
+                Aging · 6-State PDC Register ·    month stale alerts) · Live       PDC (Deposit / Clear /
+                Financial Statements              balanced Trial Balance / P&L /   Bounce) · Export Financial
+                (Daybook, TB, P&L, BS)            BS                               PDF Pack
+                                                                  Center Evidence Canvas             Sticky 360px Inspector
+Tab / Surface                   64px Icon Rail Sub-Views          Layout                             Primary Controls
+
+Free Mobile ESS (/ess)          Bottom Docked Mobile Bar          Mobile-first Deep Emerald          Worker authenticates via
+                                (Home · Payslips ·                summary card (Latest Net           Employee ID + Mobile
+                                Requests · Circulars)             Salary, Active Loan EMI            OTP; submits Arabic/English
+                                                                  Progress, Annual Leave             Leave, Loan, Ticket, OT, or
+                                                                  Balance) + 1-tap bilingual         Onboarding/Exit forms
+                                                                  request forms + PDF payslip        directly into Mode B operator
+                                                                  viewer                             queues
+
+
+
+                     Shared Site-Entrance Kiosk Mode (/attendance/kiosk)
+                     Designed for ruggedized camp-gate and site-cabin tablets: high-contrast Obsidian
+                     Dark full-screen shell with oversized emerald touch targets (>= 64px), live Dubai GST
+                     digital clock, worker EMP-XXXX / QR / facial capture frame, instant bilingual
+                     confirmation chime (Verified · Check-In 06:14 GST), and visible offline-queue sync
+                     badge (12 punches cached · Auto-syncing).
+
+
+
+                     7. Responsive Breakpoints, Motion Choreography &
+                     Accessibility
+
+                     7.1 Verified Responsive Matrix (320px to 1720px)
+
+                                                 Mode A Executive Bento            Mode B Operational
+                Breakpoint                       (Overview)                        Workspace (Tabs 2–6)
+
+                Wide Desktop (>= 1280px)         Floating 3-zone top shell;        Full 4-column layout: 64px rail
+                                                 exact 1.68fr : 1fr 2-row          + 272px queue + fluid canvas
+                                                 bento grid; 1680px max-width      + 360px sticky inspector
+                                                 centered
+
+                Compact Desktop (1101–           Search pill narrows to 180px;     64px rail + 248px queue +
+                1279px)                          1.5fr : 1fr bento grid with       fluid canvas + 320px sticky
+                                                 20px outer padding                inspector
+
+                Tablet (801–1100px)              Hero Left & Hero Right stack      Decision Inspector transitions
+                                                 vertically; 2x2 sparkline grid    into a right slide-over drawer
+                                                 spans full width below Recent     triggered by an Inspect
+                                                 Activity                          header pill
+                                  Mode A Executive Bento            Mode B Operational
+Breakpoint                        (Overview)                        Workspace (Tabs 2–6)
+
+Small Tablet (621–800px)          Single-column bento stack;        Active Queue collapses into a
+                                  center capsule tabs scroll        left slide-over drawer; active
+                                  horizontally inside pill          record header stays sticky
+
+Mobile (320–620px)                Compact top bar (emblem +         Bottom docked navigation bar
+                                  Sandbox + ‫ ع‬+ avatar);            (>= 44px tap targets); active
+                                  sparklines stack 2-up or 1-up     record context preserved
+                                                                    across tab switches
+
+
+     7.2 Motion Discipline & Keyboard Accessibility
+        ●​ Transition Curve: Crisp, restrained transitions (160–220ms cubic-
+             bezier(0.2, 0.8, 0.2, 1)) with 30–45ms bento entry staggers on initial
+             load. Always wrapped in @media (prefers-reduced-motion: reduce)
+             fallback.
+        ●​ Full Keyboard Navigation: Cmd+K / Ctrl+K opens global bilingual command
+             search across 2,500 employees, camps, sites, and PDCs; ArrowLeft /
+             ArrowRight / Home / End navigate top capsule tabs; ArrowUp /
+             ArrowDown step through Mode B Active Queue items; Esc dismisses modals
+             and drawers.
+        ●​ WCAG AA Compliance: Minimum 4.5:1 text contrast across both Light Bento
+             (#EFF1F5) and Obsidian Dark (#090B14); visible 2px emerald focus rings
+             (#10B981); minimum 44px x 44px touch targets across all interactive controls.
+
+
+
+     8. Mandatory 7-Point Pre-Ship UI/UX Verification
+     Checklist
+     Before deploying any MVP or production release to Cloudflare Workers, Design & QA
+     sign off every gate below:
+
+
+        ●​ Floating Top Shell Parity: Left emerald logo lockup + Cmd+K search pill; center
+             44px capsule with strictly 6 tabs; right status dot + Theme toggle + ‫ ع‬RTL
+             toggle + Operator Avatar.
+        ●​ Deep Emerald Token Integrity: Zero leftover Sapphire Blue (#3257BC,
+             #4B73D7) or Dark Indigo (#6E5CF6) accents across Light Bento, Obsidian Dark,
+             sparklines, or buttons.
+●​ Pixel-Locked Bento Alignment: Row 1 and Row 2 lock identically along the
+   1.68fr : 1fr vertical seam with 16px gutters and 24px outer card radii.
+●​ Dual-Theme WCAG AA Fidelity: Both #EFF1F5 Light Bento and #090B14
+   Obsidian Dark pass WCAG AA contrast on small metadata labels, hairline
+   borders, and all semantic status pills.
+●​ Tabular & Bilingual RTL Craft: Zero third-party font network requests;
+   tabular-nums on every numeral and GST timestamp; flawless RTL mirroring
+   with dir="ltr" isolation on IDs, IBANs, and phone numbers.
+●​ Evidence-Only Operational Views: Tabs 2–6 contain zero decorative 3D filler
+   or stock photos; emerald gradient outlines clearly distinguish automated UAE
+   compliance checks from human/field timeline entries.
+●​ Honest Sandbox Framing & Responsive Sweep: Top-right status pill
+   persistently shows • Demo Sandbox · Sample data in sandbox mode, and
+   every screen passes zero-overflow testing at 1440px, 1100px, 800px, 620px,
+   and 375px.
+
