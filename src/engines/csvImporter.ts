@@ -47,7 +47,21 @@ export function parseCsv(text: string): string[][] {
 }
 
 /** Two-tier onboarding: map columns, reject duplicates, then assign rule-code employee IDs. */
-export function importEmployees(csv: string, mapping: ColumnMapping, existing: { id: string; name_en: string; name_ar: string }[]): ImportResult {
+const PII_PATTERNS: { label: string; pattern: RegExp }[] = [
+  { label: 'Emirates ID', pattern: /784-\d{4}-\d{7}-\d/ },
+  { label: 'email', pattern: /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i },
+  { label: 'phone number', pattern: /(?:\+971|00971|0)?5\d{8}\b/ },
+  { label: 'IBAN', pattern: /\bAE\d{2}[A-Z0-9]{19}\b/i },
+]
+
+export function piiReason(value: string): string | null {
+  for (const item of PII_PATTERNS) {
+    if (item.pattern.test(value)) return `Free-text field contains a ${item.label}`
+  }
+  return null
+}
+
+export function importEmployees(csv: string, mapping: ColumnMapping, existing: { id: string; name_en: string; name_ar: string }[], salaryCapAed = 50_000): ImportResult {
   const rows = parseCsv(csv)
   const headers = rows[0] ?? []
   const cols = mapColumns(headers, mapping)
@@ -64,12 +78,21 @@ export function importEmployees(csv: string, mapping: ColumnMapping, existing: {
     const trade = row[cols.trade] ?? ''
     const nationality = row[cols.nationality] ?? ''
     const basic = Number(row[cols.basic_aed])
+    const pii = [name_en, name_ar, trade, nationality].map(piiReason).find(Boolean)
+    if (pii) {
+      rejected.push({ line, reason: pii })
+      return
+    }
     if (!name_en || !name_ar || !trade || !nationality) {
       rejected.push({ line, reason: 'Required field missing' })
       return
     }
     if (!Number.isInteger(basic) || basic <= 0) {
       rejected.push({ line, reason: 'Basic salary must be a positive whole AED amount' })
+      return
+    }
+    if (basic > salaryCapAed) {
+      rejected.push({ line, reason: `Basic salary exceeds the ${salaryCapAed} AED import cap` })
       return
     }
     const key = `${name_en.toLowerCase()}|${name_ar}`

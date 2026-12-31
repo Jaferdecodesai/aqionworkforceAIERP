@@ -17,7 +17,7 @@ export class ApiAdapter implements IAqionWorkforceRepo {
   listEmployees(actor: Actor): Promise<Employee[]> { void actor; return this.unsupported() }
   upsertEmployee(actor: Actor, employee: Employee): Promise<Employee> { void actor; void employee; return this.unsupported() }
   reviseCompensation(actor: Actor, employeeId: string, trade: string, basicFils: number): Promise<Employee> { void actor; void employeeId; void trade; void basicFils; return this.unsupported() }
-  importEmployees(actor: Actor, csv: string): Promise<{ accepted: number; duplicates: string[] }> { void actor; void csv; return this.unsupported() }
+  importEmployees(actor: Actor, csv: string, mapping?: { name_en: string; name_ar: string; trade: string; nationality: string; basic_aed: string }): Promise<{ accepted: number; duplicates: string[]; rejected: { line: number; reason: string }[] }> { void actor; void csv; void mapping; return this.unsupported() }
   renewDocument(actor: Actor, documentId: string, expiryDate: string): Promise<EmployeeDocument> { void actor; void documentId; void expiryDate; return this.unsupported() }
   assignSupervisor(actor: Actor, campId: string, supervisors: number): Promise<void> { void actor; void campId; void supervisors; return this.unsupported() }
   approveTransfer(actor: Actor, transferId: string): Promise<Transfer> { void actor; void transferId; return this.unsupported() }

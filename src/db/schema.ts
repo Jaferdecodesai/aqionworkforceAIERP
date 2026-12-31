@@ -25,7 +25,7 @@ export interface Employee {
   bed_id: string | null
   site_id: string | null
   join_date: string
-  status: 'Active' | 'Probation' | 'On Leave' | 'Notice Period' | 'Suspended' | 'Exited' | 'Re-Joined' | 'Deceased'
+  status: 'Active' | 'Pending' | 'Probation' | 'On Leave' | 'Notice Period' | 'Suspended' | 'Exited' | 'Re-Joined' | 'Deceased'
   establishment_id: string
   bank_code: string
   pdpl_consent: boolean
@@ -260,6 +260,7 @@ export interface Settings {
   wps_behaviour: 'block' | 'warn'
   sandbox: boolean
   time_cards_locked: boolean
+  import_salary_cap_aed: number
 }
 
 export interface SeedSnapshot {

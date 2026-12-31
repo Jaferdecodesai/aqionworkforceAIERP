@@ -542,6 +542,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     wps_behaviour: 'block',
     sandbox: true,
     time_cards_locked: false,
+    import_salary_cap_aed: 50_000,
   }
 
   return {

@@ -101,45 +101,39 @@ describe('store access and ledger guards', () => {
     expect((await repo.getSnapshot()).audit.some((row) => row.action === 'journal.reverse.reject' && row.detail === 'Period locked')).toBe(true)
   })
 
-  it('audits a rejected overlapping timesheet before the duplicate-day check', async () => {
+  it('audits a rejected overlapping timesheet and accepts a split shift', async () => {
     const repo = createMemoryRepo()
     await repo.bootstrap()
     const site = { role: 'Site Manager' as const, userId: 'site', employeeId: null }
-    await expect(repo.addTimesheet(site, {
+    const base = {
       tenant_id: 'tenant-aqion-demo',
+      employee_id: 'EMP-0100',
+      work_date: '2026-12-15',
+      site_id: 'SITE-01',
+      status: 'Present',
+      ot_day_hrs: 0,
+      ot_night_hrs: 0,
+      ot_rest_hrs: 0,
+      is_ramadan: false,
+      approved: true,
+    }
+    await repo.addTimesheet(site, { ...base, id: 'TS-AM', reg_hrs: 4, start_min: 8 * 60, end_min: 12 * 60 })
+    const afternoon = await repo.addTimesheet(site, { ...base, id: 'TS-PM', reg_hrs: 4, start_min: 13 * 60, end_min: 17 * 60 })
+    expect(afternoon.id).toBe('TS-PM')
+    await expect(repo.addTimesheet(site, { ...base, id: 'TS-DUP', reg_hrs: 4, start_min: 8 * 60, end_min: 12 * 60 })).rejects.toThrow(/Duplicate timesheet range/)
+    await expect(repo.addTimesheet(site, {
+      ...base,
       id: 'TS-OVER',
       employee_id: 'EMP-1042',
       work_date: '2026-12-01',
       site_id: 'SITE-02',
-      status: 'Present',
       reg_hrs: 8,
-      ot_day_hrs: 0,
-      ot_night_hrs: 0,
-      ot_rest_hrs: 0,
-      is_ramadan: false,
-      approved: true,
       start_min: 9 * 60,
       end_min: 12 * 60,
     })).rejects.toThrow(/Overlapping/)
-    await expect(repo.addTimesheet(site, {
-      tenant_id: 'tenant-aqion-demo',
-      id: 'TS-DUP',
-      employee_id: 'EMP-1042',
-      work_date: '2026-12-01',
-      site_id: 'SITE-02',
-      status: 'Present',
-      reg_hrs: 1,
-      ot_day_hrs: 0,
-      ot_night_hrs: 0,
-      ot_rest_hrs: 0,
-      is_ramadan: false,
-      approved: true,
-      start_min: 18 * 60,
-      end_min: 19 * 60,
-    })).rejects.toThrow(/Duplicate/)
     const audit = (await repo.getSnapshot()).audit
     expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Overlapping timesheet')).toBe(true)
-    expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Duplicate timesheet day')).toBe(true)
+    expect(audit.some((row) => row.action === 'timesheet.reject' && row.detail === 'Duplicate timesheet range')).toBe(true)
   })
 
   it('scopes camp supervisors and rejects deceased rejoin', async () => {

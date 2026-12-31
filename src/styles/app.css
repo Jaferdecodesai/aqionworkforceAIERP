@@ -69,11 +69,11 @@ a { color: inherit; }
   background-size: auto, 28px 28px, 28px 28px;
   background-blend-mode: normal, overlay, overlay;
 }
-.kpi { display: grid; grid-template-columns: minmax(0, 1fr) 88px; grid-template-rows: auto auto; gap: 4px 8px; align-items: end; min-height: 0; padding: 14px 16px; }
+.kpi { display: grid; grid-template-columns: minmax(0, 1fr) 88px; grid-template-rows: auto auto; gap: 4px 8px; align-items: end; min-width: 0; min-height: 0; padding: 14px 16px; }
 .kpi-label { display: flex; align-items: center; gap: 8px; grid-column: 1 / -1; }
 .kpi-icon { width: 32px; height: 32px; border-radius: 10px; background: #DDF5EC; color: #047857; display: inline-flex; align-items: center; justify-content: center; }
 .kpi .spark { width: 88px; height: 36px; color: #047857; justify-self: end; }
-.kpi .num { font-size: 24px; white-space: normal; overflow: visible; }
+.kpi .num { font-size: 24px; white-space: nowrap; min-width: 0; overflow: visible; }
 .kpi { grid-template-columns: minmax(0, 1fr) 72px; }
 .kpi .spark { width: 72px; }
 .activity-row { grid-template-columns: 36px minmax(0, 0.9fr) minmax(220px, 1.6fr) auto auto; }
@@ -150,8 +150,8 @@ body.ops-light { background: #FAF9F7; }
 .status-stop { color: #BE123C; }
 [data-theme="obsidian"] .status-stop { color: #FFE4E6; }
 .hero-copy { position: relative; z-index: 1; }
-.kpi-band { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
-.kpi-band .kpi { padding: 12px 16px; }
+.kpi-band { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.kpi-band .kpi { padding: 12px 16px; min-width: 0; }
 .kpi-band .num { font-size: 28px; }
 .deck-back { background: #679389; }
 .deck-mid { background: #ADC9C5; }
@@ -350,10 +350,12 @@ h1 { margin: 0; font-size: 36px; font-weight: 500; letter-spacing: -0.03em; }
   .brand-pill .logo-mark { display: none; }
 }
 .kpi-icon svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; }
-.kpi .num, .kpi-band .num { font-size: 34px; font-weight: 500; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.kpi .num, .kpi-band .num { font-size: clamp(16px, 2.4vw, 34px); font-weight: 500; white-space: nowrap; min-width: 0; overflow: visible; }
 @media (max-width: 720px) {
   .kpi-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpi-band .num { font-size: 28px; }
+  .kpi-band .kpi { grid-template-columns: minmax(0, 1fr); }
+  .kpi-band .spark { grid-column: 1 / -1; justify-self: start; width: 72px; }
+  .kpi-band .num { font-size: clamp(11px, 3.2vw, 22px); }
 }
 @media (max-width: 360px) {
   .kpi-band { grid-template-columns: minmax(0, 1fr); }

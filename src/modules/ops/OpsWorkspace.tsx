@@ -8,6 +8,7 @@ import type { SeedSnapshot } from '../../db/schema'
 import type { WorkforceStore } from '../../db/store'
 import { trialBalance } from '../../engines/accounting'
 import { formatAed, formatAedCompact } from '../../engines/money'
+import { mapColumns, parseCsv, type ColumnMapping } from '../../engines/csvImporter'
 import { computeGratuity } from '../../engines/uaeGratuity'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
@@ -100,7 +101,7 @@ export function OpsWorkspace(props: {
             <button className="chip" onClick={() => props.setExpanded(!props.expanded)}>{props.expanded ? 'Show queue' : 'Expand table'}</button>
           </div>
           <div className="compliance">{complianceText(props.tab, props.snap)}</div>
-          <CanvasBody tab={props.tab} rail={props.rail} snap={props.snap} selected={current?.id ?? ''} filter={props.filter} setFilter={props.setFilter} onSelect={props.setSelected} />
+          <CanvasBody tab={props.tab} rail={props.rail} snap={props.snap} selected={current?.id ?? ''} filter={props.filter} setFilter={props.setFilter} onSelect={props.setSelected} actor={props.actor} repo={props.repo} act={act} />
         </section>
         <aside className="inspector">
           <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} selected={props.selected} actor={props.actor} repo={props.repo} act={act} expiring={props.expiring} />
@@ -115,7 +116,7 @@ function KpiBand(props: { tab: string; snap: SeedSnapshot; expiring: number; mis
   return (
     <div className="kpi-band">
       {props.tab === 'Workforce' && <>
-        <Kpi icon="people" label="Active workforce" value={formatCount(props.snap.employees.filter((e) => e.status !== 'Exited' && e.status !== 'Deceased').length)} sub={`of ${formatCount(props.snap.employees.length)} staff`} />
+        <Kpi icon="people" label="Active workforce" value={formatCount(props.snap.employees.filter((e) => e.status !== 'Exited' && e.status !== 'Deceased' && e.status !== 'Pending').length)} sub={`of ${formatCount(props.snap.employees.length)} staff`} />
         <Kpi icon="docs" label="Documents expiring" value={formatCount(props.expiring)} sub="Expired and 0–30 days" />
         <Kpi icon="alert" label="Missing documents" value={formatCount(props.missing)} sub="7-document checklist" />
         <Kpi icon="clock" label="Pending HR approvals" value={formatCount(props.snap.ess.filter((e) => e.status === 'Pending').length)} sub="Open requests" />
@@ -228,10 +229,10 @@ function QueueList({ items, selected, onSelect }: { items: QueueItem[]; selected
   )
 }
 
-function CanvasBody(props: { tab: string; rail: string; snap: SeedSnapshot; selected: string; filter: string; setFilter: (v: string) => void; onSelect: (id: string) => void }) {
+function CanvasBody(props: { tab: string; rail: string; snap: SeedSnapshot; selected: string; filter: string; setFilter: (v: string) => void; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
   const { tab, rail, snap } = props
   if (tab === 'Camps') return <CampsCanvas rail={rail} snap={snap} selected={props.selected} />
-  if (tab === 'Workforce') return <WorkforceCanvas rail={rail} snap={snap} selected={props.selected} onSelect={props.onSelect} />
+  if (tab === 'Workforce') return <WorkforceCanvas rail={rail} snap={snap} selected={props.selected} onSelect={props.onSelect} actor={props.actor} repo={props.repo} act={props.act} />
   if (tab === 'Attendance') return <AttendanceCanvas rail={rail} snap={snap} />
   if (tab === 'Payroll') return <PayrollCanvas rail={rail} snap={snap} />
   return <FinanceCanvas rail={rail} snap={snap} filter={props.filter} setFilter={props.setFilter} selected={props.selected} onSelect={props.onSelect} />
@@ -279,7 +280,7 @@ function Timeline({ snap, transfer, headsD, campD, alertD }: { snap: SeedSnapsho
   )
 }
 
-function WorkforceCanvas({ rail, snap, selected, onSelect }: { rail: string; snap: SeedSnapshot; selected: string; onSelect: (id: string) => void }) {
+function WorkforceCanvas({ rail, snap, selected, onSelect, actor, repo, act }: { rail: string; snap: SeedSnapshot; selected: string; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void> }) {
   const emp = snap.employees.find((e) => e.id === selected) ?? snap.employees.find((e) => e.id === 'EMP-1042')!
   if (rail === 'Directory' || rail === 'Role Changes' || rail === 'Letters' || rail === 'Re-Join') {
     return (
@@ -293,7 +294,7 @@ function WorkforceCanvas({ rail, snap, selected, onSelect }: { rail: string; sna
     )
   }
   if (rail === 'Import') {
-    return <p>Paste a CSV with English, Arabic, Trade, Nation, and Basic columns. Import checks duplicates and assigns the next EMP rule-code.</p>
+    return <ImportPanel actor={actor} repo={repo} act={act} salaryCap={snap.settings.import_salary_cap_aed} />
   }
   if (rail === 'Doc Expiries') {
     return <ExpiryBoard snap={snap} selected={selected} onSelect={onSelect} />
@@ -565,13 +566,7 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         {rail === 'Role Changes' && (
           <button className="cta" data-testid="revise-role" onClick={() => act(async () => { await props.repo.reviseCompensation(props.actor, current?.id ?? 'EMP-1042', 'Supervisor', 200_000) })}>Approve role and salary revision</button>
         )}
-        {rail === 'Import' && (
-          <button className="cta" data-testid="import-csv" onClick={() => act(async () => {
-            const csv = 'English,Arabic,Trade,Nation,Basic\nImported Worker,عامل مستورد,Mason,IN,1600'
-            const result = await props.repo.importEmployees(props.actor, csv)
-            if (result.duplicates.length) throw new Error(`Duplicate rows: ${result.duplicates.join(', ')}`)
-          })}>Import CSV</button>
-        )}
+        {rail === 'Import' && <p className="muted">Use the paste box or file upload in the evidence canvas. Rejected rows stay listed with the reason.</p>}
         <div className="event"><strong>Approval Workflow</strong><p>Initiated by: HR Manager</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {rail}</p></div>
       </>
     )
@@ -673,6 +668,53 @@ function SettlementBlock({ snap, exitId, actor, repo, act }: { snap: SeedSnapsho
         ])
         download(pdf, 'final-settlement-SAMPLE.pdf')
       })}>Export F&F PDF</button>
+    </div>
+  )
+}
+
+function ImportPanel(props: { actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; salaryCap: number }) {
+  const [csv, setCsv] = useState('English,Arabic,Trade,Nation,Basic\n')
+  const [mapping, setMapping] = useState<ColumnMapping>({ name_en: 'English', name_ar: 'Arabic', trade: 'Trade', nationality: 'Nation', basic_aed: 'Basic' })
+  const [rejected, setRejected] = useState<{ line: number; reason: string }[]>([])
+  const headers = parseCsv(csv)[0] ?? []
+  let preview = 'Map each required field to a CSV header.'
+  try {
+    if (headers.length) {
+      mapColumns(headers, mapping)
+      preview = `Mapped ${headers.join(', ')}`
+    }
+  } catch (err) {
+    preview = err instanceof Error ? err.message : 'Column mapping incomplete'
+  }
+  return (
+    <div>
+      <p>Paste CSV or upload a file. Free-text fields that look like an Emirates ID, email, phone, or IBAN are rejected. Salary cap: {props.salaryCap} AED.</p>
+      <label>CSV<textarea data-testid="import-csv-text" value={csv} onChange={(e) => setCsv(e.target.value)} rows={6} style={{ width: '100%' }} /></label>
+      <label>Upload file<input data-testid="import-csv-file" type="file" accept=".csv,text/csv" onChange={(e) => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        void file.text().then(setCsv)
+      }} /></label>
+      {(Object.keys(mapping) as (keyof ColumnMapping)[]).map((key) => (
+        <label key={key}>{key}
+          <select value={mapping[key]} onChange={(e) => setMapping({ ...mapping, [key]: e.target.value })}>
+            {headers.map((header) => <option key={header} value={header}>{header}</option>)}
+          </select>
+        </label>
+      ))}
+      <p data-testid="import-mapping">{preview}</p>
+      <button className="cta" data-testid="import-csv" onClick={() => props.act(async () => {
+        const result = await props.repo.importEmployees(props.actor, csv, mapping)
+        setRejected(result.rejected)
+        if (result.rejected.length || result.duplicates.length) {
+          throw new Error(result.rejected.map((row) => `Line ${row.line}: ${row.reason}`).join(' · ') || `Duplicate rows: ${result.duplicates.join(', ')}`)
+        }
+      })}>Import CSV</button>
+      {rejected.length > 0 && (
+        <ul data-testid="import-rejected">
+          {rejected.map((row) => <li key={`${row.line}-${row.reason}`}>Line {row.line}: {row.reason}</li>)}
+        </ul>
+      )}
     </div>
   )
 }

@@ -26,7 +26,7 @@ export function toPayrollInputs(
   opts?: { forceAdvance?: Record<string, number>; forceIban?: Record<string, string> },
 ): PayrollEmployeeInput[] {
   return employees
-    .filter((e) => e.status !== 'Exited' && e.status !== 'Deceased')
+    .filter((e) => e.status !== 'Exited' && e.status !== 'Deceased' && e.status !== 'Pending')
     .map((e) => {
       const ot = approvedOtHours(timesheets, ess, e.id)
       const loan = loans.find((l) => l.employee_id === e.id && l.status === 'Open')

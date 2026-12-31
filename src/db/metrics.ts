@@ -6,7 +6,7 @@ export function campHeadcount(employees: Employee[], campId: string): number {
 }
 
 export function activeWorkforce(employees: Employee[]): number {
-  return employees.filter((e) => e.status !== 'Exited' && e.status !== 'Deceased').length
+  return employees.filter((e) => e.status !== 'Exited' && e.status !== 'Deceased' && e.status !== 'Pending').length
 }
 
 export function supervisorAlert(camp: Camp, employees: Employee[], ratio: number): boolean {

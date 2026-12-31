@@ -241,9 +241,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const sameDay = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id && t.work_date === sheet.work_date)
     for (const other of sameDay) {
       const otherRange = this.sheetRange(other)
+      if (range.start === otherRange.start && range.end === otherRange.end) throw new Error('Duplicate timesheet range')
       if (rangesOverlap(range.start, range.end, otherRange.start, otherRange.end)) throw new Error('Overlapping timesheet')
     }
-    if (sameDay.length) throw new Error('Duplicate timesheet day')
     const existing = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id)
     if (breachesRollingCap([...existing, sheet].map((t) => ({ workDate: t.work_date, regHrs: t.reg_hrs, otDayHrs: t.ot_day_hrs, otNightHrs: t.ot_night_hrs, otRestHrs: t.ot_rest_hrs })), sheet.work_date)) {
       throw new Error('Rolling 144h cap exceeded')
@@ -578,27 +578,49 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return clone(emp)
   }
 
-  async importEmployees(actor: Actor, csv: string): Promise<{ accepted: number; duplicates: string[] }> {
+  async importEmployees(actor: Actor, csv: string, mapping?: { name_en: string; name_ar: string; trade: string; nationality: string; basic_aed: string }): Promise<{ accepted: number; duplicates: string[]; rejected: { line: number; reason: string }[] }> {
     this.guard(actor, 'workforce.write')
     const { importEmployees } = await import('../engines/csvImporter')
     const existing = this.require().employees
-    const result = importEmployees(csv, { name_en: 'English', name_ar: 'Arabic', trade: 'Trade', nationality: 'Nation', basic_aed: 'Basic' }, existing)
+    const result = importEmployees(
+      csv,
+      mapping ?? { name_en: 'English', name_ar: 'Arabic', trade: 'Trade', nationality: 'Nation', basic_aed: 'Basic' },
+      existing,
+      this.require().settings.import_salary_cap_aed,
+    )
     for (const row of result.accepted) {
-      const template = existing[0]!
       existing.push({
-        ...template,
+        tenant_id: TENANT_ID,
         id: row.employee_id,
+        mohre_person_id: '',
         name_en: row.name_en,
         name_ar: row.name_ar,
-        trade: row.trade,
         nationality: row.nationality,
+        gender: 'M',
+        trade: row.trade,
+        department: 'Unassigned',
         basic_fils: row.basic_fils,
-        status: 'Active',
+        transport_fils: 0,
+        food_fils: 0,
+        housing_fils: 0,
+        iban: '',
+        routing_code: '',
+        camp_id: null,
+        room_id: null,
+        bed_id: null,
+        site_id: null,
+        join_date: DEMO_TODAY,
+        status: 'Pending',
+        establishment_id: '',
+        bank_code: '',
+        pdpl_consent: false,
+        phone: '',
+        emirates_id: '',
       })
     }
-    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.import', entity: 'csv', detail: `${result.accepted.length} accepted` })
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.import', entity: 'csv', detail: `${result.accepted.length} accepted, ${result.rejected.length} rejected` })
     await this.commit()
-    return { accepted: result.accepted.length, duplicates: result.duplicates }
+    return { accepted: result.accepted.length, duplicates: result.duplicates, rejected: result.rejected }
   }
 
   async purgeLocationPings(actor: Actor): Promise<number> {
