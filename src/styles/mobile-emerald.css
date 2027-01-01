@@ -348,7 +348,8 @@
     display: inline-flex; align-items: center; justify-content: center;
   }
   .sheet-icon svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; }
-  .inspector > .inspector-body > .card-top { display: none; }
+  .inspector > .inspector-body > .card-top { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; justify-content: flex-end; }
+  .inspector > .inspector-body > .card-top h2 { display: none; }
 
   .modal { align-items: stretch; padding: 0; z-index: 70; }
   .modal-card { width: 100%; min-height: 100dvh; border-radius: 0; }

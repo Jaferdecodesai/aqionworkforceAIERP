@@ -13,8 +13,19 @@ async function persona(page: Page, label: string) {
   await page.getByRole('button', { name: label, exact: true }).click()
 }
 
+async function dismissSheet(page: Page) {
+  const closeBtn = page.getByRole('button', { name: /Close inspector|إغلاق لوحة القرار/ })
+  if (await closeBtn.isVisible()) {
+    await closeBtn.click()
+    return
+  }
+  const backBtn = page.getByRole('button', { name: /Back to detail|العودة إلى التفاصيل/ })
+  if (await backBtn.isVisible()) await backBtn.click()
+}
+
 async function openRail(page: Page, name: string) {
   await expect(page.locator('.sandbox')).toBeVisible({ timeout: 20000 })
+  await dismissSheet(page)
   await page.getByRole('button', { name, exact: true }).click()
 }
 
@@ -112,6 +123,7 @@ for (const width of [1440, 390] as const) {
       await page.getByTestId('approve-ot').click()
       await expect(page.getByRole('status')).toContainText('Saved')
       await expect(page.getByTestId('approve-ot')).toHaveCount(0)
+      await dismissSheet(page)
       await page.getByRole('button', { name: 'Payroll', exact: true }).click()
       await persona(page, 'Payroll Officer')
       await decision(page)
@@ -249,15 +261,14 @@ for (const width of [1440, 390] as const) {
       await evidence(page)
       await expect(page.getByRole('row', { name: /EMP-0010/ })).toContainText('Verified')
       if (width === 1440) await expect(page.getByTestId('expiry-count')).toHaveText('37')
-      else {
-        await page.getByRole('button', { name: /Close inspector|إغلاق لوحة القرار/ }).click()
-        await expect(page.getByRole('button', { name: /Expiring|قارب/ })).toContainText('37')
-        await openRecord(page)
-      }
       await page.getByTestId('filter-verified').click()
       await evidence(page)
       await expect(page.getByRole('row', { name: /EMP-0010/ })).toContainText('Verified')
       await expect(page.locator('tbody tr').filter({ hasText: 'Review' })).toHaveCount(0)
+      if (width !== 1440) {
+        await page.getByRole('button', { name: /← Queue|← القائمة/ }).click()
+        await expect(page.getByRole('button', { name: /Expiring|قارب/ })).toContainText('37')
+      }
       await page.reload()
       await expect(page.getByRole('button', { name: 'Open demo persona switcher' })).toHaveText('HR')
       await openRail(page, 'Doc Expiries')
@@ -291,7 +302,7 @@ for (const width of [1440, 390] as const) {
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
       await expect(page.getByRole('button', { name: 'نظرة عامة' })).toBeVisible()
       await page.getByRole('button', { name: 'نظرة عامة' }).click()
-      await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: 'of' })).toBeVisible()
+      await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: width === 1440 ? 'of' : '/' }).first()).toBeVisible()
       await page.getByRole('button', { name: 'القوى العاملة' }).click()
       await evidence(page)
       await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: 'EMP-0001' }).first()).toBeVisible()
