@@ -37,14 +37,33 @@ export function addMonths(iso: string, months: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-export function formatDubaiShort(isoDate = DEMO_TODAY): string {
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+
+export function formatDubaiShort(isoDate = DEMO_TODAY, locale: 'en' | 'ar' = 'en'): string {
   const date = new Date(`${isoDate}T12:00:00+04:00`)
+  if (locale === 'ar') {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      timeZone: DEMO_TIMEZONE,
+    }).formatToParts(date)
+    const day = parts.find((part) => part.type === 'day')?.value ?? ''
+    const month = Number(parts.find((part) => part.type === 'month')?.value ?? '1')
+    const year = parts.find((part) => part.type === 'year')?.value ?? ''
+    return `${day} ${AR_MONTHS[month - 1]} ${year}`
+  }
   return new Intl.DateTimeFormat('en-GB', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
     timeZone: DEMO_TIMEZONE,
   }).format(date)
+}
+
+export function formatChartTick(isoDate: string, locale: 'en' | 'ar' = 'en', withYear = true): string {
+  const full = formatDubaiShort(isoDate, locale)
+  return withYear ? full : full.replace(/ \d{4}$/, '')
 }
 
 export function formatDubaiLong(isoDate = DEMO_TODAY): string {

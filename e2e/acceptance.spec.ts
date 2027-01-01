@@ -13,14 +13,34 @@ async function persona(page: Page, label: string) {
   await page.getByRole('button', { name: label, exact: true }).click()
 }
 
+async function openRail(page: Page, name: string) {
+  await expect(page.locator('.sandbox')).toBeVisible({ timeout: 20000 })
+  const select = page.locator('select.mobile-rail-select')
+  if (await select.isVisible()) {
+    await select.selectOption(name)
+    return
+  }
+  await page.getByRole('button', { name, exact: true }).click()
+}
+
+async function openRecord(page: Page, name?: RegExp | string) {
+  const inspector = page.locator('.inspector')
+  if (await inspector.isVisible()) return
+  const card = name
+    ? page.locator('.queue-card').filter({ hasText: name }).first()
+    : page.locator('.queue-card').first()
+  if (await card.isVisible()) await card.click()
+  await expect(inspector).toBeVisible()
+}
+
 async function decision(page: Page) {
-  const button = page.getByRole('button', { name: /^(Decision|القرار)$/ })
-  if (await button.isVisible()) await button.click()
+  await openRecord(page)
 }
 
 async function evidence(page: Page) {
-  const button = page.getByRole('button', { name: /^(Evidence|التفاصيل)$/ })
-  if (await button.isVisible()) await button.click()
+  const canvas = page.locator('.canvas')
+  if (await canvas.isVisible()) return
+  await openRecord(page)
 }
 
 async function readDownload(download: Download): Promise<string> {
@@ -44,8 +64,8 @@ for (const width of [1440, 390] as const) {
       await evidence(page)
       await expect(page.getByText(/within the 200:1 review line/)).toBeVisible()
       await decision(page)
-      await expect(page.locator('.inspector').getByText('Al Muhaisnah Camp A')).toBeVisible()
-      await expect(page.locator('.inspector').getByText('Al Quoz Camp B')).toBeVisible()
+      await expect(page.locator('.inspector').getByText('Al Muhaisnah Camp A').first()).toBeVisible()
+      await expect(page.locator('.inspector').getByText('Al Quoz Camp B').first()).toBeVisible()
       await page.getByTestId('approve-transfer').click()
       await expect(page.getByText('TRANSFER APPROVED', { exact: true })).toBeVisible()
       await expect(page.getByTestId('mohre-flag')).toContainText('GST receipt')
@@ -70,14 +90,14 @@ for (const width of [1440, 390] as const) {
       await expect(page).toHaveURL(/\/$/)
       await page.getByRole('button', { name: 'Attendance', exact: true }).click()
       await persona(page, 'Payroll Officer')
-      await page.getByRole('button', { name: 'ESS Requests Queue' }).click()
-      const queueButton = page.getByRole('button', { name: 'Queue', exact: true })
-      if (await queueButton.isVisible()) await queueButton.click()
+      await openRail(page, 'ESS Requests Queue')
       await evidence(page)
-      await page.getByRole('row', { name: /4 hours of daytime overtime/ }).click()
+      const otRow = page.getByRole('row', { name: /4 hours of daytime overtime/ })
+      if (await otRow.isVisible()) await otRow.click()
+      else await openRecord(page, /4 hours of daytime overtime|Overtime/)
       await decision(page)
-      await expect(page.locator('.inspector [dir="rtl"]')).toContainText('أطلب اعتماد 4 ساعات')
-      await expect(page.locator('.inspector').getByText('Request approval for 4 hours of daytime overtime.')).toBeVisible()
+      await expect(page.locator('.inspector').getByText('أطلب اعتماد 4 ساعات إضافية نهارية.').first()).toBeVisible()
+      await expect(page.locator('.inspector').getByText('Request approval for 4 hours of daytime overtime.').first()).toBeVisible()
       await expect(page.getByText('Requested hours: 4')).toBeVisible()
       await expect(page.getByTestId('ot-cap-warning')).toHaveText('exceeds configured daily OT cap (UNVERIFIED rule)')
       await page.getByTestId('approve-ot').click()
@@ -89,14 +109,24 @@ for (const width of [1440, 390] as const) {
       await expect(page.getByTestId('lock-cards')).toBeDisabled()
       await expect(page.getByTestId('payroll-exception')).toBeVisible()
       await page.getByTestId('clear-payroll').click()
-      await expect(page.locator('.kpi').filter({ hasText: 'Blocked lines' })).toContainText('0')
+      if (width === 1440) await expect(page.locator('.kpi').filter({ hasText: 'Blocked lines' })).toContainText('0')
+      else {
+        await page.getByRole('button', { name: /Close inspector|إغلاق لوحة القرار/ }).click()
+        await expect(page.getByRole('button', { name: /Blocked|موقوف/ })).toContainText('0')
+        await page.getByRole('button', { name: /^(All|الكل)/ }).click()
+        await openRecord(page)
+      }
       await expect(page.getByTestId('lock-cards')).toBeEnabled()
       await page.getByTestId('lock-cards').click()
       await expect(page.getByTestId('lock-cards')).toContainText('Time cards locked')
       await page.getByTestId('run-payroll').click()
       await expect(page.getByTestId('run-state')).toContainText('Locked')
-      await expect(page.getByText('Net payroll')).toBeVisible()
-      await expect(page.locator('.kpi').filter({ hasText: 'Net payroll' })).not.toContainText('—')
+      if (width === 1440) {
+        await expect(page.getByText('Net payroll')).toBeVisible()
+        await expect(page.locator('.kpi').filter({ hasText: 'Net payroll' })).not.toContainText('—')
+      } else {
+        await expect(page.getByTestId('run-state')).toContainText('Locked')
+      }
       await expect(page.getByTestId('ot-EMP-1042')).toContainText('AED')
       const downloads: Download[] = []
       page.on('download', (item) => downloads.push(item))
@@ -114,7 +144,7 @@ for (const width of [1440, 390] as const) {
       await page.getByTestId('post-gl').click()
       await expect(page.getByTestId('run-state')).toContainText('Posted')
       await page.goto(`${base}/finance`)
-      await page.getByRole('button', { name: 'Journal Entries' }).click()
+      await openRail(page, 'Journal Entries')
       await evidence(page)
       await expect(page.getByText('JV-PAY-122026')).toBeVisible()
       await expect(page.getByText(/difference AED 0.00/)).toBeVisible()
@@ -123,13 +153,13 @@ for (const width of [1440, 390] as const) {
     test('script 3 exit clearance settlement and rejoin', async ({ page }) => {
       await boot(page, '/workforce')
       await persona(page, 'HR Manager')
-      await page.getByRole('button', { name: 'Exit & Clearance' }).click()
+      await openRail(page, 'Exit & Clearance')
       await decision(page)
       await page.getByTestId('initiate-exit').click()
       await expect(page.getByTestId('exit-initiated')).toContainText('EMP-2210')
       await expect(page.getByTestId('settle-exit')).toBeDisabled()
       for (const dept of ['site', 'camp', 'hr', 'finance']) await page.getByTestId(`clear-${dept}`).click()
-      await page.getByRole('button', { name: 'Final Settlement' }).click()
+      await openRail(page, 'Final Settlement')
       await decision(page)
       await expect(page.getByText('AED 21,729.45')).toBeVisible()
       await expect(page.getByText('AED 1,800.00')).toBeVisible()
@@ -141,9 +171,7 @@ for (const width of [1440, 390] as const) {
       const pdf = page.waitForEvent('download')
       await page.getByTestId('export-ff').click()
       expect((await pdf).suggestedFilename()).toContain('final-settlement')
-      await page.getByRole('button', { name: 'Re-Join' }).click()
-      const rejoinQueue = page.getByRole('button', { name: 'Queue', exact: true })
-      if (await rejoinQueue.isVisible()) await rejoinQueue.click()
+      await openRail(page, 'Re-Join')
       await expect(page.getByRole('button', { name: /Sample Exit Supervisor/ })).toBeVisible()
       await decision(page)
       await page.getByTestId('rejoin').click()
@@ -154,32 +182,36 @@ for (const width of [1440, 390] as const) {
     test('script 4 PDC bounce and statements', async ({ page }) => {
       await boot(page, '/finance')
       await persona(page, 'Accountant')
-      await page.getByRole('button', { name: 'PDC Register' }).click()
+      await openRail(page, 'PDC Register')
       await evidence(page)
-      await page.getByRole('row', { name: /PDC-45000/ }).click()
+      const pdcRow = page.getByRole('row', { name: /PDC-45000/ })
+      if (await pdcRow.isVisible()) await pdcRow.click()
+      else await openRecord(page, /PDC-45000/)
       await decision(page)
       page.once('dialog', (dialog) => dialog.accept())
       await page.getByTestId('bounce-pdc').click()
       await expect(page.locator('.inspector')).toContainText('Bounced')
-      await page.getByRole('button', { name: 'Journal Entries' }).click()
+      await openRail(page, 'Journal Entries')
       await evidence(page)
       await expect(page.getByText('JV-PDC-45000-Bounced')).toBeVisible()
       await expect(page.getByText('JV-PDC-45000-FEE')).toBeVisible()
       await expect(page.getByText('AED 100.00').first()).toBeVisible()
-      await page.getByRole('button', { name: 'Bank Reconciliation' }).click()
+      await openRail(page, 'Bank Reconciliation')
       await evidence(page)
       await expect(page.getByRole('row', { name: /PDC-45000/ })).toContainText('Bounced')
-      await page.getByRole('button', { name: 'Journal Entries' }).click()
+      await openRail(page, 'Journal Entries')
       await evidence(page)
-      await page.getByRole('row', { name: /JV-PDC-45000-FEE/ }).click()
+      const feeRow = page.getByRole('row', { name: /JV-PDC-45000-FEE/ })
+      if (await feeRow.isVisible()) await feeRow.click()
+      else await openRecord(page, /JV-PDC-45000-FEE/)
       await decision(page)
       await expect(page.locator('.inspector')).toContainText('Bank Charges')
       await expect(page.locator('.inspector')).toContainText('Bank Account')
-      await page.getByRole('button', { name: 'AP/AR Aging' }).click()
+      await openRail(page, 'AP/AR Aging')
       await evidence(page)
       await expect(page.getByRole('row', { name: /INV-45000/ })).toContainText('Reopened')
       await expect(page.getByRole('row', { name: /INV-45000/ })).toContainText('INV-45000')
-      await page.getByRole('button', { name: 'Financial Statements' }).click()
+      await openRail(page, 'Financial Statements')
       await expect(page.getByTestId('balance-equation')).toContainText('difference AED 0.00')
       const assets = await page.getByTestId('bs-assets').innerText()
       const liabilities = await page.getByTestId('bs-liabilities').innerText()
@@ -190,14 +222,16 @@ for (const width of [1440, 390] as const) {
     test('script 5 document expiry renew persists', async ({ page }) => {
       await boot(page, '/workforce')
       await persona(page, 'HR Manager')
-      await page.getByRole('button', { name: 'Doc Expiries' }).click()
+      await openRail(page, 'Doc Expiries')
       await evidence(page)
       await page.getByRole('button', { name: '0-30 Days' }).click()
       await expect(page.getByRole('button', { name: '31-60 Days' })).toBeVisible()
       await expect(page.getByRole('button', { name: '61-90 Days' })).toBeVisible()
       const before = await page.locator('tbody tr').count()
       expect(before).toBe(38)
-      await page.getByRole('row', { name: /EMP-0010/ }).click()
+      const expiryRow = page.getByRole('row', { name: /EMP-0010/ })
+      if (await expiryRow.isVisible()) await expiryRow.click()
+      else await openRecord(page, /EMP-0010/)
       await decision(page)
       await expect(page.getByTestId('expiry-count')).toHaveText('38')
       await expect(page.getByTestId('renew-status')).toContainText('Review')
@@ -205,16 +239,25 @@ for (const width of [1440, 390] as const) {
       await expect(page.getByTestId('renew-status')).toContainText('Verified')
       await evidence(page)
       await expect(page.getByRole('row', { name: /EMP-0010/ })).toContainText('Verified')
-      await expect(page.getByTestId('expiry-count')).toHaveText('37')
+      if (width === 1440) await expect(page.getByTestId('expiry-count')).toHaveText('37')
+      else {
+        await page.getByRole('button', { name: /Close inspector|إغلاق لوحة القرار/ }).click()
+        await expect(page.getByRole('button', { name: /Expiring|قارب/ })).toContainText('37')
+        await openRecord(page)
+      }
       await page.getByTestId('filter-verified').click()
       await evidence(page)
       await expect(page.getByRole('row', { name: /EMP-0010/ })).toContainText('Verified')
       await expect(page.locator('tbody tr').filter({ hasText: 'Review' })).toHaveCount(0)
       await page.reload()
       await expect(page.getByRole('button', { name: 'Open demo persona switcher' })).toHaveText('HR')
-      await page.getByRole('button', { name: 'Doc Expiries' }).click()
-      await evidence(page)
-      await expect(page.getByTestId('expiry-count')).toHaveText('37')
+      await openRail(page, 'Doc Expiries')
+      if (width === 1440) {
+        await evidence(page)
+        await expect(page.getByTestId('expiry-count')).toHaveText('37')
+      } else {
+        await expect(page.getByRole('button', { name: /Expiring|قارب/ })).toContainText('37')
+      }
     })
 
     test('script 6 theme rtl search keyboard overflow', async ({ page }) => {
@@ -242,7 +285,7 @@ for (const width of [1440, 390] as const) {
       await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: 'of' })).toBeVisible()
       await page.getByRole('button', { name: 'القوى العاملة' }).click()
       await evidence(page)
-      await expect(page.locator('.canvas bdi[dir="ltr"]').filter({ hasText: 'EMP-0001' }).first()).toBeVisible()
+      await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: 'EMP-0001' }).first()).toBeVisible()
       await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: /^AE/ })).toBeVisible()
       await expect(page.locator('bdi[dir="ltr"]').filter({ hasText: '+971' })).toBeVisible()
       await page.keyboard.press('Control+K')

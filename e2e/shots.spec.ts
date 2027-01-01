@@ -18,7 +18,7 @@ test('capture run 2 screens', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [path, name] of [['/workforce', 'workforce'], ['/attendance', 'attendance'], ['/payroll', 'payroll'], ['/finance', 'finance']] as const) {
     await page.goto(`${base}${path}`)
-    await page.getByText('Active Queue').waitFor()
+    await page.locator('.queue, .queue-card').first().waitFor()
     await page.screenshot({ path: `${artifacts}/${name}-1440.png`, fullPage: true })
   }
   await page.setViewportSize({ width: 390, height: 844 })

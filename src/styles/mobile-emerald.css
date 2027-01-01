@@ -297,8 +297,11 @@
   .bottom-tabs button.active { background: var(--aq-m-active-bg); color: var(--aq-m-active-ink); }
   .bottom-tabs button svg { stroke-width: 2; }
   .page { margin-top: 0; padding: 0 12px 12px; }
-  .mobile-rail { position: sticky; top: var(--aq-m-header-h); z-index: 20; background: var(--aq-m-canvas); }
-  .mobile-rail button.active { background: #047857; color: #fff; border-color: #047857; }
+  .mobile-rail { position: sticky; top: var(--aq-m-header-h); z-index: 20; background: var(--aq-m-canvas); padding: 8px 0; }
+  .mobile-rail-select { background: var(--aq-m-surface); border-color: var(--aq-m-border); color: var(--aq-m-ink); }
+  .kpi-band { display: none; }
+  .queue-head { display: none; }
+  .queue { background: transparent; border: 0; padding: 0; }
   .queue .filters {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -310,10 +313,14 @@
   .queue, .canvas, .inspector { padding-bottom: calc(var(--aq-m-nav-h) + 24px); }
   .modeb.pane-inspector .inspector {
     min-height: 75vh;
+    max-height: calc(100dvh - var(--aq-m-header-h) - 12px);
     border-radius: 24px 24px 0 0;
     box-shadow: 0 -12px 32px rgba(4, 35, 29, 0.18);
     padding-bottom: calc(var(--aq-m-nav-h) + env(safe-area-inset-bottom, 0px) + 16px);
+    overflow: hidden;
   }
+  .modeb.pane-inspector .inspector-body { overflow-y: auto; }
+  .sheet-evidence { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--aq-m-border); }
   .sheet-handle {
     display: block;
     width: 44px; height: 5px; border-radius: 99px; background: var(--aq-m-border); margin: 0 auto 10px;

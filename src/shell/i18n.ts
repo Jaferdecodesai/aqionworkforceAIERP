@@ -254,6 +254,14 @@ const AR: Record<string, string> = {
   'Import CSV': 'استيراد CSV',
   'Approval pending': 'بانتظار الموافقة',
   difference: 'الفرق',
+  'Clear exceptions first': 'امسح الاستثناءات أولاً',
+  'Lock time cards first': 'اقفل بطاقات الوقت أولاً',
+  'Run payroll first': 'شغّل مسير الرواتب أولاً',
+  'No document due': 'لا يوجد مستند مستحق',
+  'Complete clearance first': 'أكمل إخلاء الطرف أولاً',
+  'Transfer already approved': 'تم اعتماد النقل مسبقاً',
+  'Documents clear': 'المستندات مكتملة',
+  'Documents need review': 'المستندات تحتاج مراجعة',
 }
 
 export function t(locale: Locale, key: string): string {

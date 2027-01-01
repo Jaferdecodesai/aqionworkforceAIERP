@@ -54,10 +54,13 @@ for (const width of widths) {
 
         await page.getByRole('button', { name: dir === 'rtl' ? 'القوى العاملة' : 'Workforce', exact: true }).click()
         expect(await overflow(page)).toBeLessThanOrEqual(1)
+        await expect(page.locator('.kpi-band')).toBeHidden()
+        await expect(page.locator('select.mobile-rail-select')).toBeVisible()
         const card = page.locator('.queue-card').first()
         await expect(card).toBeVisible()
         const cardBox = await card.boundingBox()
         expect(cardBox?.height ?? 0).toBeGreaterThanOrEqual(80)
+        expect(cardBox?.y ?? 999).toBeLessThan(844 * 0.25)
       })
     }
   }

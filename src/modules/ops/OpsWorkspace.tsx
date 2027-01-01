@@ -17,9 +17,10 @@ import { allowedTargets } from '../../engines/blueprintEngine'
 import { computeGratuity } from '../../engines/uaeGratuity'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
-import { campName, formatCount, siteName } from '../../shell/format'
+import { campName, formatCount, routeArrow, siteName } from '../../shell/format'
 import { download } from '../../shell/download'
 import type { Tab } from '../../shell/FloatingCapsuleBar'
+import { useMobileLayout } from '../../shell/useMobileLayout'
 
 export const RAILS: Record<Exclude<Tab, 'Overview'>, string[]> = {
   Workforce: ['Directory', 'Doc Expiries', 'Missing Docs', 'Role Changes', 'Import', 'Letters', 'Exit & Clearance', 'Final Settlement', 'Re-Join', 'HR Help Desk'],
@@ -29,7 +30,7 @@ export const RAILS: Record<Exclude<Tab, 'Overview'>, string[]> = {
   Finance: ['Purchase Requisitions', 'Chart of Accounts', 'Journal Entries', 'Payments & Receipts', 'Camp Petty Cash', 'Bank Reconciliation', 'AP/AR Aging', 'PDC Register', 'Financial Statements'],
 }
 
-interface QueueItem { id: string; title: string; meta: string; detail: string; status: string; badge?: string }
+interface QueueItem { id: string; title: string; meta: string; detail: string; status: string; badge?: string; grossFils?: number; otFils?: number; netFils?: number }
 
 export function OpsWorkspace(props: {
   tab: Exclude<Tab, 'Overview'>
@@ -63,10 +64,12 @@ export function OpsWorkspace(props: {
   const [pane, setPane] = useState<'queue' | 'canvas' | 'inspector'>('queue')
   const locale = props.locale
   const ar = locale === 'ar'
+  const mobile = useStackedModeB()
   useEffect(() => {
     const blocked = queue.some((q) => q.status === 'Blocked')
     const review = queue.some((q) => q.status === 'Review')
-    if (blocked) props.setFilter('Blocked')
+    if (props.tab === 'Workforce') props.setFilter('All')
+    else if (blocked) props.setFilter('Blocked')
     else if (review) props.setFilter('Review')
     else props.setFilter('All')
   }, [props.tab, props.rail])
@@ -85,18 +88,19 @@ export function OpsWorkspace(props: {
     <main className="page">
       <KpiBand {...props} runNet={run?.total_net_fils} runGross={run?.total_gross_fils} locale={locale} />
       {props.notice && <p role="status">{props.notice}</p>}
-      <div className="mobile-panes">
-        <button type="button" className={pane === 'queue' ? 'active' : ''} onClick={() => setPane('queue')}>{t(locale, 'Queue')}</button>
-        <button type="button" className={pane === 'canvas' ? 'active' : ''} onClick={() => setPane('canvas')}>{t(locale, 'Evidence')}</button>
-        <button type="button" className={pane === 'inspector' ? 'active' : ''} onClick={() => setPane('inspector')}>{t(locale, 'Decision')}</button>
-      </div>
-      <div className="mobile-rail" aria-label={`${props.tab} subviews`}>
-        {rails.map((name) => (
-          <button key={name} aria-pressed={props.rail === name} className={props.rail === name ? 'active' : ''} onClick={() => { props.setRail(name); props.setSelected(''); props.setFilter('All'); setPane('queue') }}>
-            {railLabel(name, ar)}
-          </button>
-        ))}
-      </div>
+      <label className="mobile-rail">
+        <span className="sr-only">{props.tab} subviews</span>
+        <select
+          className="mobile-rail-select"
+          aria-label={`${props.tab} subviews`}
+          value={props.rail}
+          onChange={(event) => { props.setRail(event.target.value); props.setSelected(''); props.setFilter('All'); setPane('queue') }}
+        >
+          {rails.map((name) => (
+            <option key={name} value={name}>{railLabel(name, ar)} ▾</option>
+          ))}
+        </select>
+      </label>
       <div className={`modeb pane-${pane} with-kpis ${props.expanded ? 'expanded' : ''}`}>
         <aside className="rail" aria-label={`${props.tab} subviews`}>
           {rails.map((name) => (
@@ -112,15 +116,18 @@ export function OpsWorkspace(props: {
             <div className="filters">
               {(props.tab === 'Workforce'
                 ? [['All', queue.length], ['Expiring', expiringDocs.length], ['Missing', missingDocs.length], ['Pending HR', pendingHr.length], ['Review', queue.filter((q) => q.status === 'Review').length], ['Verified', queue.filter((q) => q.status === 'Verified').length]]
-                : [['All', queue.length], ['Review', queue.filter((q) => q.status === 'Review').length], ['Blocked', queue.filter((q) => q.status === 'Blocked').length], ['Verified', queue.filter((q) => q.status === 'Verified').length]]
+                : props.tab === 'Payroll'
+                  ? [['All', queue.length], ['Review', queue.filter((q) => q.status === 'Review').length], ['Blocked', queue.filter((q) => q.status === 'Blocked').length], ['Verified', Math.max(0, (props.snap.payrollLines.length || queue.length) - queue.filter((q) => q.status === 'Blocked').length - queue.filter((q) => q.status === 'Review').length)]]
+                  : [['All', queue.length], ['Review', queue.filter((q) => q.status === 'Review').length], ['Blocked', queue.filter((q) => q.status === 'Blocked').length], ['Verified', queue.filter((q) => q.status === 'Verified').length]]
               ).map(([chip, n]) => (
                 <button key={String(chip)} className={`chip ${props.filter === chip ? 'active' : ''}`} onClick={() => props.setFilter(String(chip))}>{t(locale, String(chip))} (<bdi dir="ltr">{n}</bdi>)</button>
               ))}
             </div>
-            <QueueList items={shown} selected={current?.id} onSelect={(id) => { props.setSelected(id); setPane('canvas') }} locale={locale} />
+            <QueueList items={shown} selected={current?.id} onSelect={(id) => { props.setSelected(id); setPane(mobile ? 'inspector' : 'canvas') }} locale={locale} />
             {!shown.length && <p className="muted">{t(locale, 'No queue items in this filter.')}</p>}
           </section>
         )}
+        {!mobile && (
         <section className="canvas">
           <div className="page-head">
             <div>
@@ -136,10 +143,11 @@ export function OpsWorkspace(props: {
           <ComplianceStrip tab={props.tab} snap={props.snap} selected={current?.id ?? props.selected} locale={locale} />
           <CanvasBody tab={props.tab} rail={props.rail} snap={props.snap} selected={current?.id ?? ''} filter={props.filter} setFilter={props.setFilter} onSelect={(id) => { props.setSelected(id); setPane('canvas') }} actor={props.actor} repo={props.repo} act={act} expanded={props.expanded} locale={locale} />
         </section>
+        )}
         <aside className="inspector">
           <div className="sheet-handle" aria-hidden="true" />
           <div className="sheet-header">
-            <button type="button" className="sheet-icon" aria-label={t(locale, 'Back to detail')} onClick={() => setPane('canvas')}>
+            <button type="button" className="sheet-icon" aria-label={t(locale, 'Back to detail')} onClick={() => setPane('queue')}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d={locale === 'ar' ? 'M9 6l6 6-6 6' : 'M15 6l-6 6 6 6'} /></svg>
             </button>
             <h2>{t(locale, 'Decision Inspector')}</h2>
@@ -147,7 +155,15 @@ export function OpsWorkspace(props: {
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
             </button>
           </div>
-          <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} selected={props.selected} setSelected={props.setSelected} actor={props.actor} repo={props.repo} act={act} locale={locale} />
+          <div className="inspector-body">
+            {mobile && (
+              <div className="sheet-evidence">
+                <ComplianceStrip tab={props.tab} snap={props.snap} selected={current?.id ?? props.selected} locale={locale} />
+                <CanvasBody tab={props.tab} rail={props.rail} snap={props.snap} selected={current?.id ?? ''} filter={props.filter} setFilter={props.setFilter} onSelect={(id) => { props.setSelected(id); setPane('inspector') }} actor={props.actor} repo={props.repo} act={act} expanded={false} locale={locale} compact />
+              </div>
+            )}
+            <Inspector tab={props.tab} rail={props.rail} snap={props.snap} current={current} selected={props.selected} setSelected={props.setSelected} actor={props.actor} repo={props.repo} act={act} locale={locale} />
+          </div>
         </aside>
       </div>
     </main>
@@ -215,6 +231,27 @@ function visibleQueue(
     return pendingHr.map((e) => essItem(snap, e.id))
   }
   return queue.filter((q) => filter === 'All' || q.status === filter)
+}
+
+function workerIssueSets(snap: SeedSnapshot) {
+  return {
+    expiring: new Set(expiringWithin(snap.documents, 30).map((d) => d.employee_id)),
+    missing: new Set(snap.documents.filter((d) => d.status === 'Missing').map((d) => d.employee_id)),
+    pendingHr: new Set(snap.ess.filter((e) => e.status === 'Pending').map((e) => e.employee_id)),
+  }
+}
+
+function workerQueueStatus(emp: SeedSnapshot['employees'][number], issues: ReturnType<typeof workerIssueSets>): string {
+  if (issues.missing.has(emp.id)) return 'Blocked'
+  if (issues.expiring.has(emp.id) || issues.pendingHr.has(emp.id) || emp.status === 'Pending') return 'Review'
+  return 'Verified'
+}
+
+function documentSummary(snap: SeedSnapshot, employeeId: string): 'Verified' | 'Review' | 'Missing' {
+  const docs = snap.documents.filter((d) => d.employee_id === employeeId)
+  if (docs.some((d) => d.status === 'Missing')) return 'Missing'
+  if (docs.some((d) => d.status === 'Review' || (d.expiry_date != null && daysBetween(DEMO_TODAY, d.expiry_date) <= 30 && d.status !== 'Verified'))) return 'Review'
+  return 'Verified'
 }
 
 function payrollLineReasons(snap: SeedSnapshot, employeeId: string): string[] {
@@ -305,6 +342,19 @@ function complianceChecks(tab: string, snap: SeedSnapshot, selected: string, loc
   ]
 }
 
+function useStackedModeB(): boolean {
+  const phone = useMobileLayout()
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 980px)')
+    const sync = () => setNarrow(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+  return phone || narrow
+}
+
 function canvasTitle(tab: string, rail: string, snap: SeedSnapshot, current: QueueItem | undefined, locale: 'en' | 'ar'): string {
   if (tab === 'Camps' && rail === 'Camp & Bed Allocation') return `${t(locale, 'Evidence Canvas')} — Mussafah ICAD Camp D`
   if (tab === 'Camps') return `${railLabel(rail, locale === 'ar')} — ${current?.title ?? snap.camps[0]?.name ?? t(locale, 'Camp')}`
@@ -314,7 +364,7 @@ function canvasTitle(tab: string, rail: string, snap: SeedSnapshot, current: Que
 function buildQueue(tab: string, rail: string, snap: SeedSnapshot): QueueItem[] {
   if (tab === 'Camps') {
     if (rail === 'Transfers Queue') {
-      return snap.transfers.map((t) => ({ id: t.id, title: `Transfer: ${t.employee_id}`, meta: snap.employees.find((e) => e.id === t.employee_id)?.name_en ?? t.employee_id, detail: `${campName(snap.camps, t.from_camp_id)} → ${campName(snap.camps, t.to_camp_id)}`, status: t.status === 'Pending' ? 'Review' : 'Verified' }))
+      return snap.transfers.map((row) => ({ id: row.id, title: `Transfer: ${row.employee_id}`, meta: snap.employees.find((e) => e.id === row.employee_id)?.name_en ?? row.employee_id, detail: `${campName(snap.camps, row.from_camp_id)} → ${campName(snap.camps, row.to_camp_id)}`, status: row.status === 'Pending' ? 'Review' : 'Verified' }))
     }
     if (rail === 'Daily Work & Tasks') return snap.tasks.map((t) => ({ id: t.id, title: t.task_code, meta: siteName(snap.sites, t.site_id), detail: `${t.trade} · ${t.progress_pct >= 100 ? 'Finished' : t.progress_pct > 0 ? 'Assigned' : 'Pending'}`, status: t.progress_pct >= 100 ? 'Verified' : 'Review' }))
     if (rail === 'PDPL Geofence Evidence') return snap.pings.map((p) => ({ id: p.id, title: p.employee_id, meta: siteName(snap.sites, p.site_id), detail: `${p.distance_m} m`, status: p.status }))
@@ -338,7 +388,8 @@ function buildQueue(tab: string, rail: string, snap: SeedSnapshot): QueueItem[] 
     if (rail === 'Exit & Clearance' || rail === 'Final Settlement') return snap.exits.map((e) => ({ id: e.id, title: e.employee_id, meta: e.kind, detail: formatDubaiShort(e.exit_date), status: e.settled ? 'Verified' : 'Review' }))
     if (rail === 'HR Help Desk') return snap.ess.filter((e) => e.type === 'Ticket').map((e) => ({ id: e.id, title: e.employee_id, meta: e.gloss_en, detail: e.status, status: e.status === 'Pending' ? 'Review' : 'Verified' }))
     if (rail === 'Re-Join') return snap.employees.filter((e) => e.status === 'Exited' || e.status === 'Re-Joined').map((e) => ({ id: e.id, title: e.name_en, meta: `${e.id} · ${e.trade}`, detail: `${e.status} · tenure ${e.join_date}`, status: e.status === 'Exited' ? 'Review' : 'Verified' }))
-    return snap.employees.map((e) => ({ id: e.id, title: e.name_en, meta: `${e.id} · ${e.trade}`, detail: campName(snap.camps, e.camp_id), status: e.status === 'Pending' ? 'Review' : 'Verified' }))
+    const issues = workerIssueSets(snap)
+    return snap.employees.map((e) => ({ id: e.id, title: e.name_en, meta: `${e.id} · ${e.trade}`, detail: campName(snap.camps, e.camp_id), status: workerQueueStatus(e, issues) }))
   }
   if (tab === 'Attendance') {
     if (rail === 'Leave Management') return snap.ess.filter((e) => e.type === 'Leave').map((e) => essItem(snap, e.id))
@@ -354,10 +405,12 @@ function buildQueue(tab: string, rail: string, snap: SeedSnapshot): QueueItem[] 
   const lines = snap.payrollLines
   if (!lines.length) return [{ id: 'RUN-122026', title: 'December 2026 payroll', meta: '2,500 staff', detail: 'Not calculated', status: 'Review' }]
   const blocked = lines.filter((l) => l.wps_status === 'Blocked')
-  const rest = lines.filter((l) => l.wps_status !== 'Blocked')
-  return [...blocked, ...rest].map((l) => {
+  const review = lines.filter((l) => l.wps_status === 'Review')
+  const rest = lines.filter((l) => l.wps_status !== 'Blocked' && l.wps_status !== 'Review')
+  return [...blocked, ...review, ...rest].map((l) => {
     const emp = snap.employees.find((e) => e.id === l.employee_id)
-    return { id: l.employee_id, title: emp?.name_en ?? l.employee_id, meta: `${l.employee_id} · ${formatAed(l.net_fils)}`, detail: l.wps_status === 'Blocked' ? (payrollLineReasons(snap, l.employee_id)[0] ?? l.wps_status) : l.wps_status, status: l.wps_status === 'Blocked' ? 'Blocked' : 'Verified' }
+    const status = l.wps_status === 'Blocked' ? 'Blocked' : l.wps_status === 'Review' ? 'Review' : 'Verified'
+    return { id: l.employee_id, title: emp?.name_en ?? l.employee_id, meta: l.employee_id, detail: status === 'Verified' ? l.wps_status : (payrollLineReasons(snap, l.employee_id)[0] ?? l.wps_status), status, grossFils: l.gross_fils, otFils: l.ot_fils, netFils: l.net_fils }
   })
 }
 
@@ -372,7 +425,7 @@ function QueueList({ items, selected, onSelect, locale }: { items: QueueItem[]; 
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => parent.current,
-    estimateSize: () => 108,
+    estimateSize: () => 128,
     overscan: 8,
     gap: 10,
   })
@@ -392,7 +445,15 @@ function QueueList({ items, selected, onSelect, locale }: { items: QueueItem[]; 
               <button className={`queue-card ${selected === q.id ? 'selected' : ''}`} onClick={() => onSelect(q.id)}>
                 <div className="card-top"><strong>{q.title}</strong>{(q.status === 'Review' || q.status === 'Blocked' || (q.badge && !q.badge.startsWith('Verified'))) ? <StatusPill status={t(locale, q.badge ?? q.status)} /> : null}</div>
                 <div className="muted"><bdi>{q.meta}</bdi></div>
-                <div className="muted"><bdi>{q.detail}</bdi></div>
+                {q.grossFils != null && q.otFils != null && q.netFils != null ? (
+                  <div className="pay-figures">
+                    <span><small>{t(locale, 'Gross')}</small><bdi dir="ltr">{formatAed(q.grossFils)}</bdi></span>
+                    <span><small>{t(locale, 'OT')}</small><bdi dir="ltr">{formatAed(q.otFils)}</bdi></span>
+                    <span><small>{t(locale, 'Net')}</small><bdi dir="ltr">{formatAed(q.netFils)}</bdi></span>
+                  </div>
+                ) : (
+                  <div className="muted"><bdi>{locale === 'ar' ? q.detail.replaceAll(' → ', ' ← ') : q.detail}</bdi></div>
+                )}
               </button>
             </div>
           )
@@ -402,12 +463,12 @@ function QueueList({ items, selected, onSelect, locale }: { items: QueueItem[]; 
   )
 }
 
-function CanvasBody(props: { tab: string; rail: string; snap: SeedSnapshot; selected: string; filter: string; setFilter: (v: string) => void; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; expanded: boolean; locale: 'en' | 'ar' }) {
+function CanvasBody(props: { tab: string; rail: string; snap: SeedSnapshot; selected: string; filter: string; setFilter: (v: string) => void; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; expanded: boolean; locale: 'en' | 'ar'; compact?: boolean }) {
   const { tab, rail, snap } = props
   if (tab === 'Camps') return <CampsCanvas rail={rail} snap={snap} selected={props.selected} locale={props.locale} />
-  if (tab === 'Workforce') return <WorkforceCanvas rail={rail} snap={snap} selected={props.selected} onSelect={props.onSelect} actor={props.actor} repo={props.repo} act={props.act} expanded={props.expanded} locale={props.locale} />
+  if (tab === 'Workforce') return <WorkforceCanvas rail={rail} snap={snap} selected={props.selected} onSelect={props.onSelect} actor={props.actor} repo={props.repo} act={props.act} expanded={props.expanded} locale={props.locale} compact={props.compact} />
   if (tab === 'Attendance') return <AttendanceCanvas rail={rail} snap={snap} onSelect={props.onSelect} locale={props.locale} />
-  if (tab === 'Payroll') return <PayrollCanvas rail={rail} snap={snap} expanded={props.expanded} locale={props.locale} selected={props.selected} onSelect={props.onSelect} />
+  if (tab === 'Payroll') return <PayrollCanvas rail={rail} snap={snap} expanded={props.expanded} locale={props.locale} selected={props.selected} onSelect={props.onSelect} compact={props.compact} />
   return <FinanceCanvas rail={rail} snap={snap} filter={props.filter} setFilter={props.setFilter} selected={props.selected} onSelect={props.onSelect} locale={props.locale} />
 }
 
@@ -463,7 +524,7 @@ function Timeline({ snap, transfer, headsD, campD, alertD }: { snap: SeedSnapsho
   )
 }
 
-function WorkforceCanvas({ rail, snap, selected, onSelect, actor, repo, act, expanded, locale }: { rail: string; snap: SeedSnapshot; selected: string; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; expanded: boolean; locale: 'en' | 'ar' }) {
+function WorkforceCanvas({ rail, snap, selected, onSelect, actor, repo, act, expanded, locale, compact }: { rail: string; snap: SeedSnapshot; selected: string; onSelect: (id: string) => void; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; expanded: boolean; locale: 'en' | 'ar'; compact?: boolean }) {
   const docEmp = snap.documents.find((d) => d.id === selected)?.employee_id
   const emp = snap.employees.find((e) => e.id === selected) ?? snap.employees.find((e) => e.id === docEmp) ?? snap.employees.find((e) => e.id === (rail === 'Re-Join' ? 'EMP-2210' : 'EMP-0001'))!
   if (rail === 'Directory' || rail === 'Role Changes' || rail === 'Letters' || rail === 'Re-Join') {
@@ -473,7 +534,7 @@ function WorkforceCanvas({ rail, snap, selected, onSelect, actor, repo, act, exp
         {rail === 'Letters' && <p>Warning and appreciation letters are generated from the selected employee record. Arabic copy pending native review.</p>}
         {rail === 'Role Changes' && <p>Role and salary revisions stay on the Approval Workflow until HR confirms the new trade and basic wage.</p>}
         {rail === 'Re-Join' && <p data-testid="rejoin-status">{emp.status} · tenure start {formatDubaiShort(emp.join_date)}</p>}
-        <Directory snap={snap} selected={emp.id} onSelect={onSelect} expanded={expanded} locale={locale} />
+        {!compact && <Directory snap={snap} selected={emp.id} onSelect={onSelect} expanded={expanded} locale={locale} />}
       </>
     )
   }
@@ -494,7 +555,7 @@ function WorkforceCanvas({ rail, snap, selected, onSelect, actor, repo, act, exp
 }
 
 function EmployeeHeader({ emp, snap, locale }: { emp: SeedSnapshot['employees'][number]; snap: SeedSnapshot; locale: 'en' | 'ar' }) {
-  const docs = snap.documents.filter((d) => d.employee_id === emp.id)
+  const summary = documentSummary(snap, emp.id)
   return (
     <div className="subject">
       <span className="avatar-sm">{emp.name_en.split(' ').map((p) => p[0]).join('').slice(0, 2)}</span>
@@ -503,7 +564,7 @@ function EmployeeHeader({ emp, snap, locale }: { emp: SeedSnapshot['employees'][
         <div className="muted" dir="rtl">{emp.name_ar}</div>
         <div className="muted"><bdi dir="ltr" data-testid="employee-id">{emp.id}</bdi> · MoHRE <bdi dir="ltr">{emp.mohre_person_id}</bdi> · EID <bdi dir="ltr">{emp.emirates_id}</bdi> · <bdi dir="ltr">{emp.phone}</bdi> · <bdi dir="ltr">{emp.iban}</bdi></div>
         <div className="muted">{campName(snap.camps, emp.camp_id)} · {emp.trade} · joined <bdi dir="ltr">{formatDubaiShort(emp.join_date)}</bdi></div>
-        <div className="doc-matrix">{docs.map((d) => <span key={d.id} className="doc-pill">{t(locale, d.doc_type)}: {t(locale, d.status)}</span>)}</div>
+        <StatusPill status={t(locale, summary)} />
       </div>
     </div>
   )
@@ -572,7 +633,12 @@ function Directory({ snap, selected, onSelect, expanded, locale }: { snap: SeedS
                   <span className="ar-name" dir="rtl">{emp.name_ar}</span>
                   <span className="muted"><bdi dir="ltr">{emp.id}</bdi> · {emp.trade} · {campName(snap.camps, emp.camp_id)}</span>
                 </span>
-                {(emp.status === 'Pending' || emp.status === 'Exited') ? <StatusPill status={t(locale, emp.status === 'Pending' ? 'Review' : emp.status)} /> : null}
+                {(() => {
+                  const summary = documentSummary(snap, emp.id)
+                  if (emp.status === 'Pending' || emp.status === 'Exited') return <StatusPill status={t(locale, emp.status === 'Pending' ? 'Review' : emp.status)} />
+                  if (summary !== 'Verified') return <StatusPill status={t(locale, summary === 'Missing' ? 'Missing' : 'Review')} />
+                  return null
+                })()}
               </button>
             )
           })}
@@ -634,7 +700,7 @@ function AttendanceCanvas({ rail, snap, onSelect, locale }: { rail: string; snap
   return <table className="data-table"><thead><tr><th>{t(locale, 'Request')}</th><th>{t(locale, 'Worker')}</th><th>{t(locale, 'Type')}</th><th>{t(locale, 'Arabic')}</th><th>{t(locale, 'English')}</th><th>{t(locale, 'Status')}</th></tr></thead><tbody>{snap.ess.map((e) => <tr key={e.id} onClick={() => onSelect(e.id)}><td><bdi dir="ltr">{e.id}</bdi></td><td><bdi dir="ltr">{e.employee_id}</bdi></td><td>{e.type}</td><td dir="rtl">{e.message_ar}</td><td>{e.gloss_en}</td><td>{e.status}</td></tr>)}</tbody></table>
 }
 
-function PayrollCanvas({ rail, snap, expanded, locale, selected, onSelect }: { rail: string; snap: SeedSnapshot; expanded: boolean; locale: 'en' | 'ar'; selected: string; onSelect: (id: string) => void }) {
+function PayrollCanvas({ rail, snap, expanded, locale, selected, onSelect, compact }: { rail: string; snap: SeedSnapshot; expanded: boolean; locale: 'en' | 'ar'; selected: string; onSelect: (id: string) => void; compact?: boolean }) {
   if (rail === 'Components & Formulas') return <p>Basic, transport, food and housing are contract components. Overtime uses 1.25x day, 1.50x night and 1.50x rest-day rates on basic ÷ 240.</p>
   if (rail === 'Allowances/Deductions & Advances') {
     return <table className="data-table"><thead><tr><th>{t(locale, 'Loan')}</th><th>{t(locale, 'Worker')}</th><th>{t(locale, 'EMI')}</th><th>{t(locale, 'Balance')}</th><th>{t(locale, 'Status')}</th></tr></thead><tbody>{snap.loans.map((l) => <tr key={l.id}><td><bdi dir="ltr">{l.id}</bdi></td><td><bdi dir="ltr">{l.employee_id}</bdi></td><td className="num-cell"><bdi dir="ltr">{formatAed(l.emi_fils)}</bdi></td><td className="num-cell"><bdi dir="ltr">{formatAed(l.balance_fils)}</bdi></td><td>{l.status}</td></tr>)}</tbody></table>
@@ -655,14 +721,14 @@ function PayrollCanvas({ rail, snap, expanded, locale, selected, onSelect }: { r
         </div>
       )}
       {line && <p data-testid="ot-EMP-1042"><bdi dir="ltr">EMP-1042</bdi> {t(locale, 'Overtime')} <bdi dir="ltr">{formatAed(line.ot_fils)}</bdi> · {t(locale, 'Net')} <bdi dir="ltr">{formatAed(line.net_fils)}</bdi></p>}
-      <PayrollTable lines={snap.payrollLines} snap={snap} expanded={expanded} locale={locale} selected={selected} onSelect={onSelect} />
+      {!compact && <PayrollTable lines={snap.payrollLines} snap={snap} expanded={expanded} locale={locale} selected={selected} onSelect={onSelect} />}
     </>
   )
 }
 
 function PayrollTable({ lines, snap, expanded, locale, selected, onSelect }: { lines: SeedSnapshot['payrollLines']; snap: SeedSnapshot; expanded: boolean; locale: 'en' | 'ar'; selected: string; onSelect: (id: string) => void }) {
   const parent = useRef<HTMLDivElement>(null)
-  const virtualizer = useVirtualizer({ count: lines.length, getScrollElement: () => parent.current, estimateSize: () => expanded ? 44 : 72, overscan: 12 })
+  const virtualizer = useVirtualizer({ count: lines.length, getScrollElement: () => parent.current, estimateSize: () => expanded ? 44 : 96, overscan: 12 })
   const items = virtualizer.getVirtualItems()
   if (!expanded) {
     return (
@@ -676,7 +742,12 @@ function PayrollTable({ lines, snap, expanded, locale, selected, onSelect }: { l
                 <span className="avatar-sm">{(emp?.name_en ?? line.employee_id).slice(0, 2)}</span>
                 <span className="dir-copy">
                   <strong>{emp?.name_en ?? line.employee_id}</strong>
-                  <span className="muted"><bdi dir="ltr">{line.employee_id}</bdi> · <bdi dir="ltr">{formatAed(line.net_fils)}</bdi></span>
+                  <span className="muted"><bdi dir="ltr">{line.employee_id}</bdi></span>
+                  <span className="pay-figures">
+                    <span><small>{t(locale, 'Gross')}</small><bdi dir="ltr">{formatAed(line.gross_fils)}</bdi></span>
+                    <span><small>{t(locale, 'OT')}</small><bdi dir="ltr">{formatAed(line.ot_fils)}</bdi></span>
+                    <span><small>{t(locale, 'Net')}</small><bdi dir="ltr">{formatAed(line.net_fils)}</bdi></span>
+                  </span>
                 </span>
                 {line.wps_status === 'Blocked' ? <StatusPill status={t(locale, 'Blocked')} /> : null}
               </button>
@@ -831,21 +902,24 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
       <>
         <div className="card-top"><h2>{t(locale, 'Decision Inspector')}</h2><span className="status-pill status-review"><i />{transfer.status === 'Pending' ? t(locale, 'PENDING TRANSFER') : t(locale, 'TRANSFER APPROVED')}</span></div>
         <div className="subject"><span className="avatar-sm">{(emp?.name_en ?? 'AA').split(' ').map((p) => p[0]).join('').slice(0, 2)}</span><div><strong>{emp?.name_en}</strong><div className="muted ltr">{transfer.employee_id} · {emp?.trade}</div><div className="muted ltr">MoHRE ID: {emp?.mohre_person_id}</div></div></div>
-        <div className="route-card"><span>{campName(snap.camps, transfer.from_camp_id)}</span><span>→</span><span>{campName(snap.camps, transfer.to_camp_id)}<br /><span className="muted">Block A · Room 104 · Bed 3</span></span></div>
+        <div className="route-card"><span>{campName(snap.camps, transfer.from_camp_id)}</span><span aria-hidden="true">{routeArrow(locale)}</span><span>{campName(snap.camps, transfer.to_camp_id)}<br /><span className="muted">Block A · Room 104 · Bed 3</span></span></div>
         <div className="checkline">✓ Bed Density: 3.8 m²/bed (Compliant)</div>
         <div className="checkline">✓ Room Capacity: 3/4 Occupied (Available)</div>
         <div className="checkline">{transfer.mohre_sync_flag ? '✓' : '●'} MoHRE Accommodation Registry Update</div>
         {transfer.status === 'Approved' && <p data-testid="mohre-flag">MoHRE flag raised · GST receipt {transfer.receipt_at ?? receiptAfterRequest(transfer.requested_at ?? TRANSFER_REQUEST_GST)} · 31 Dec 2026</p>}
         <div className="event"><strong>Audit Trail</strong><p>Initiated by: Site Manager (Downtown Facade)</p><p>Timestamp: 11:30:14 GST · 31 Dec 2026</p><p>Reason: {transfer.reason}</p></div>
-        <button className="secondary" data-testid="assign-supervisor" onClick={() => act(async () => { await props.repo.assignSupervisor(props.actor, 'CAMP-D', 3) })}>{t(locale, 'Assign 3rd supervisor')}</button>
-        <button className="cta" data-testid="approve-transfer" disabled={transfer.status !== 'Pending'} onClick={() => act(async () => { await props.repo.approveTransfer(props.actor, transfer.id) })}>{transfer.status === 'Pending' ? t(locale, 'Approve & Update MoHRE →') : t(locale, 'Transfer approved')}</button>
         <p className="muted">Updates bed inventory and flags MoHRE registry sync. No live MoHRE integration.</p>
-        <button className="secondary">{t(locale, 'Defer to HR / Request Info')}</button>
-        <button className="secondary" onClick={() => act(async () => {
-          const { buildCampHeadcountPdf } = await import('../../engines/pdfExporter')
-          const pdf = await buildCampHeadcountPdf(snap.camps.map((c) => ({ camp: c.name, headcount: campHeadcount(snap.employees, c.id), supervisors: c.supervisors_assigned })))
-          download(pdf, 'camp-headcount-SAMPLE.pdf')
-        })}>{t(locale, 'Export camp headcount PDF')}</button>
+        <div className="inspector-footer">
+          <button className="secondary" data-testid="assign-supervisor" onClick={() => act(async () => { await props.repo.assignSupervisor(props.actor, 'CAMP-D', 3) })}>{t(locale, 'Assign 3rd supervisor')}</button>
+          <button className="cta" data-testid="approve-transfer" disabled={transfer.status !== 'Pending'} onClick={() => act(async () => { await props.repo.approveTransfer(props.actor, transfer.id) })}>{transfer.status === 'Pending' ? t(locale, 'Approve & Update MoHRE →') : t(locale, 'Transfer approved')}</button>
+          {transfer.status !== 'Pending' && <p className="action-reason">{t(locale, 'Transfer already approved')}</p>}
+          <button className="secondary">{t(locale, 'Defer to HR / Request Info')}</button>
+          <button className="secondary" onClick={() => act(async () => {
+            const { buildCampHeadcountPdf } = await import('../../engines/pdfExporter')
+            const pdf = await buildCampHeadcountPdf(snap.camps.map((c) => ({ camp: c.name, headcount: campHeadcount(snap.employees, c.id), supervisors: c.supervisors_assigned })))
+            download(pdf, 'camp-headcount-SAMPLE.pdf')
+          })}>{t(locale, 'Export camp headcount PDF')}</button>
+        </div>
       </>
     )
   }
@@ -864,7 +938,6 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
           const due = workerDocs.find((d) => d.status === 'Review' || d.status === 'Missing' || (d.expiry_date != null && daysBetween(DEMO_TODAY, d.expiry_date) <= 30 && d.status !== 'Verified'))
           const selectedDoc = snap.documents.find((d) => d.id === (props.selected || current?.id))
           const focusDoc = (rail === 'Doc Expiries' || rail === 'Missing Docs') ? (selectedDoc ?? due) : due
-          const canRenew = Boolean(focusDoc && (focusDoc.status === 'Review' || focusDoc.status === 'Missing' || (focusDoc.expiry_date != null && daysBetween(DEMO_TODAY, focusDoc.expiry_date) <= 30 && focusDoc.status !== 'Verified')))
           return (
             <>
               <div className="doc-rows">
@@ -876,24 +949,42 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
                 ))}
               </div>
               {focusDoc ? <p data-testid="renew-status">{focusDoc.doc_type} · {focusDoc.status} · renew +2 years</p> : <p data-testid="renew-status">{t(locale, 'No document due for this worker')}</p>}
-              <button className={canRenew ? 'cta' : 'secondary'} data-testid="renew-visa" disabled={!canRenew} onClick={() => focusDoc && canRenew && act(async () => { await props.repo.renewDocument(props.actor, focusDoc.id, '2028-12-31') })}>{t(locale, 'Verify/Renew Document')}</button>
             </>
           )
         })()}
-        {rail === 'Exit & Clearance' && (
-          <>
-            <button className="secondary" data-testid="initiate-exit" onClick={() => act(async () => { await props.repo.initiateExit(props.actor, 'EMP-2210'); props.setSelected('EXIT-2210') })}>{t(locale, 'Initiate exit')}</button>
-            {exit && <p data-testid="exit-initiated">Exit initiated for {exit.employee_id} · {exit.kind} · {formatDubaiShort(exit.exit_date)}</p>}
-            {exit && (['site', 'camp', 'hr', 'finance'] as const).map((dept) => (
-              <button key={dept} className="secondary" data-testid={`clear-${dept}`} onClick={() => act(async () => { await props.repo.updateClearance(props.actor, exit.id, dept) })}>{exit.clearance[dept] ? `${dept} cleared` : `Clear ${dept}`}</button>
-            ))}
-          </>
-        )}
-        {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementBlock snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} setSelected={props.setSelected} />}
-        {rail === 'Re-Join' && <button className="cta" data-testid="rejoin" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>{t(locale, 'Execute Re-Join')}</button>}
+        {rail === 'Exit & Clearance' && exit && <p data-testid="exit-initiated">Exit initiated for {exit.employee_id} · {exit.kind} · {formatDubaiShort(exit.exit_date)}</p>}
+        {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementBlock snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} setSelected={props.setSelected} hideActions />}
         {rail === 'Role Changes' && <RoleRevision employeeId={current?.id ?? 'EMP-1042'} snap={snap} actor={props.actor} repo={props.repo} act={act} />}
         {rail === 'Import' && <PendingApprovals snap={snap} actor={props.actor} repo={props.repo} act={act} />}
         <ApprovalPanel rail={rail} snap={snap} currentStatus={current?.status} locale={locale} />
+        <div className="inspector-footer">
+          {(rail === 'Doc Expiries' || rail === 'Directory' || rail === 'Missing Docs') && (() => {
+            const workerId = snap.employees.find((e) => e.id === (current?.id ?? props.selected))?.id
+              ?? snap.documents.find((d) => d.id === (props.selected || current?.id))?.employee_id
+              ?? doc?.employee_id
+            const workerDocs = snap.documents.filter((d) => d.employee_id === workerId)
+            const due = workerDocs.find((d) => d.status === 'Review' || d.status === 'Missing' || (d.expiry_date != null && daysBetween(DEMO_TODAY, d.expiry_date) <= 30 && d.status !== 'Verified'))
+            const selectedDoc = snap.documents.find((d) => d.id === (props.selected || current?.id))
+            const focusDoc = (rail === 'Doc Expiries' || rail === 'Missing Docs') ? (selectedDoc ?? due) : due
+            const canRenew = Boolean(focusDoc && (focusDoc.status === 'Review' || focusDoc.status === 'Missing' || (focusDoc.expiry_date != null && daysBetween(DEMO_TODAY, focusDoc.expiry_date) <= 30 && focusDoc.status !== 'Verified')))
+            return (
+              <>
+                <button className={canRenew ? 'cta' : 'secondary'} data-testid="renew-visa" disabled={!canRenew} onClick={() => focusDoc && canRenew && act(async () => { await props.repo.renewDocument(props.actor, focusDoc.id, '2028-12-31') })}>{t(locale, 'Verify/Renew Document')}</button>
+                {!canRenew && <p className="action-reason">{t(locale, 'No document due')}</p>}
+              </>
+            )
+          })()}
+          {rail === 'Exit & Clearance' && (
+            <>
+              <button className="secondary" data-testid="initiate-exit" onClick={() => act(async () => { await props.repo.initiateExit(props.actor, 'EMP-2210'); props.setSelected('EXIT-2210') })}>{t(locale, 'Initiate exit')}</button>
+              {exit && (['site', 'camp', 'hr', 'finance'] as const).map((dept) => (
+                <button key={dept} className="secondary" data-testid={`clear-${dept}`} onClick={() => act(async () => { await props.repo.updateClearance(props.actor, exit.id, dept) })}>{exit.clearance[dept] ? `${dept} cleared` : `Clear ${dept}`}</button>
+              ))}
+            </>
+          )}
+          {(rail === 'Final Settlement' || rail === 'Exit & Clearance') && exit && <SettlementActions snap={snap} exitId={exit.id} actor={props.actor} repo={props.repo} act={act} setSelected={props.setSelected} locale={locale} />}
+          {rail === 'Re-Join' && <button className="cta" data-testid="rejoin" onClick={() => act(async () => { await props.repo.rejoin(props.actor, 'EMP-2210', '2027-01-15') })}>{t(locale, 'Execute Re-Join')}</button>}
+        </div>
       </>
     )
   }
@@ -905,8 +996,10 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         <div className="subject"><div><strong><bdi dir="ltr">{req?.employee_id}</bdi></strong><div className="muted">{req?.gloss_en}</div><div className="muted" dir="rtl">{req?.message_ar}</div><div className="muted">Requested hours: <bdi dir="ltr">{String(req?.payload.hours ?? '')}</bdi></div></div></div>
         <div className="event"><strong>Audit Trail</strong><p>Initiated by: ESS Employee</p><p>Timestamp: 10:31 GST · 31 Dec 2026</p><p>Reason: {req?.type}</p></div>
         {req?.payload.cap_warning ? <p data-testid="ot-cap-warning">{String(req.payload.cap_warning)}</p> : null}
-        {req?.type === 'Overtime' && req.status === 'Pending' && <button className="cta" data-testid="approve-ot" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>{t(locale, 'Approve OT')}</button>}
-        {req?.type === 'Leave' && req.status === 'Pending' && <button className="cta" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>{t(locale, 'Approve leave')}</button>}
+        <div className="inspector-footer">
+          {req?.type === 'Overtime' && req.status === 'Pending' && <button className="cta" data-testid="approve-ot" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>{t(locale, 'Approve OT')}</button>}
+          {req?.type === 'Leave' && req.status === 'Pending' && <button className="cta" onClick={() => act(async () => { await props.repo.decideEss(props.actor, req.id, 'Approved') })}>{t(locale, 'Approve leave')}</button>}
+        </div>
       </>
     )
   }
@@ -929,51 +1022,58 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
         <div className="event"><strong>{t(locale, 'Audit Trail')}</strong><p>{t(locale, 'Initiated by: Payroll Officer')}</p><p>{t(locale, 'Timestamp: 10:31 GST · 31 Dec 2026')}</p><p>{t(locale, 'Reason: December 2026 monthly run')}</p></div>
         <p data-testid="run-state">{t(locale, 'Run state')} {snap.payrollRuns[0]?.status ?? 'Draft'}</p>
         <p data-testid="sif-total">{t(locale, 'SIF employees across split files:')} <bdi dir="ltr">{snap.payrollLines.length || 0}</bdi></p>
-        {exceptionsOpen ? (
-          <button className="cta" data-testid="clear-payroll" onClick={() => act(async () => {
-            await props.repo.clearPayrollExceptions(props.actor)
-          })}>{t(locale, 'Clear')} <bdi dir="ltr">{snap.payrollExceptions.length}</bdi> {t(locale, 'Exceptions')}</button>
-        ) : (
-          <button className="secondary" data-testid="clear-payroll" disabled>{t(locale, 'Exceptions cleared')}</button>
-        )}
-        <button className="secondary" data-testid="lock-cards" disabled={exceptionsOpen || locked} onClick={() => act(async () => { await props.repo.lockTimeCards(props.actor) })}>
-          {locked ? t(locale, 'Time cards locked') : t(locale, 'Lock time cards')}
-        </button>
-        <button
-          className="secondary"
-          data-testid="run-payroll"
-          disabled={!locked}
-          onClick={() => act(async () => { await props.repo.runPayroll(props.actor) })}
-        >
-          {snap.payrollLines.length ? t(locale, 'Recalculate 2,500-Worker Batch') : t(locale, 'Run 2,500-Worker Batch')}
-        </button>
-        {!posted ? (
+        <div className="inspector-footer">
+          {exceptionsOpen ? (
+            <button className="cta" data-testid="clear-payroll" onClick={() => act(async () => {
+              await props.repo.clearPayrollExceptions(props.actor)
+            })}>{t(locale, 'Clear')} <bdi dir="ltr">{snap.payrollExceptions.length}</bdi> {t(locale, 'Exceptions')}</button>
+          ) : (
+            <button className="secondary" data-testid="clear-payroll" disabled>{t(locale, 'Exceptions cleared')}</button>
+          )}
+          <button className="secondary" data-testid="lock-cards" disabled={exceptionsOpen || locked} onClick={() => act(async () => { await props.repo.lockTimeCards(props.actor) })}>
+            {locked ? t(locale, 'Time cards locked') : t(locale, 'Lock time cards')}
+          </button>
+          {exceptionsOpen && <p className="action-reason">{t(locale, 'Clear exceptions first')}</p>}
           <button
-            className={!exceptionsOpen && locked && snap.payrollRuns[0]?.status === 'Locked' ? 'cta' : 'secondary'}
-            data-testid="post-gl"
-            disabled={exceptionsOpen || !locked || snap.payrollRuns[0]?.status !== 'Locked'}
-            onClick={() => act(async () => { await props.repo.postPayrollGl(props.actor) })}
-          >{t(locale, 'Post Payroll to Finance →')}</button>
-        ) : (
-          <button className="secondary" data-testid="post-gl">{t(locale, 'Posted to Finance')}</button>
-        )}
-        <div className="exports-row" aria-label="Exports">
-          <button className="chip" data-testid="download-sif" onClick={() => act(async () => {
-            const built = await props.repo.buildSif(props.actor, 'combined')
-            for (const file of built.files) download(new TextEncoder().encode(file.content), file.filename)
-          })}>{t(locale, 'Download .SIF')}</button>
-          <button className="chip" data-testid="download-sif-split" onClick={() => act(async () => {
-            const built = await props.repo.buildSif(props.actor, 'split')
-            for (const file of built.files) download(new TextEncoder().encode(file.content), file.filename)
-          })}>{t(locale, 'Split .SIF')}</button>
-          <button className="chip" onClick={() => act(async () => {
-            const lines = await props.repo.getPayrollLines(props.actor)
-            const row = lines.find((l) => l.employee_id === 'EMP-1042')
-            const emp = snap.employees.find((e) => e.id === 'EMP-1042')!
-            const { buildPayslipPdf } = await import('../../engines/pdfExporter')
-            const pdf = await buildPayslipPdf({ employeeId: emp.id, nameEn: emp.name_en, nameAr: emp.name_ar, netFils: row?.net_fils ?? 0, otFils: row?.ot_fils ?? 0, basicFils: emp.basic_fils })
-            download(pdf, 'payslip-EMP-1042-SAMPLE.pdf')
-          })}>{t(locale, 'Payslip')}</button>
+            className="secondary"
+            data-testid="run-payroll"
+            disabled={!locked}
+            onClick={() => act(async () => { await props.repo.runPayroll(props.actor) })}
+          >
+            {snap.payrollLines.length ? t(locale, 'Recalculate 2,500-Worker Batch') : t(locale, 'Run 2,500-Worker Batch')}
+          </button>
+          {!locked && <p className="action-reason">{t(locale, 'Lock time cards first')}</p>}
+          {!posted ? (
+            <button
+              className={!exceptionsOpen && locked && snap.payrollRuns[0]?.status === 'Locked' ? 'cta' : 'secondary'}
+              data-testid="post-gl"
+              disabled={exceptionsOpen || !locked || snap.payrollRuns[0]?.status !== 'Locked'}
+              onClick={() => act(async () => { await props.repo.postPayrollGl(props.actor) })}
+            >{t(locale, 'Post Payroll to Finance →')}</button>
+          ) : (
+            <button className="secondary" data-testid="post-gl">{t(locale, 'Posted to Finance')}</button>
+          )}
+          {!posted && (exceptionsOpen || !locked || snap.payrollRuns[0]?.status !== 'Locked') && (
+            <p className="action-reason">{t(locale, exceptionsOpen ? 'Clear exceptions first' : !locked ? 'Lock time cards first' : 'Run payroll first')}</p>
+          )}
+          <div className="exports-row" aria-label="Exports">
+            <button className="chip" data-testid="download-sif" onClick={() => act(async () => {
+              const built = await props.repo.buildSif(props.actor, 'combined')
+              for (const file of built.files) download(new TextEncoder().encode(file.content), file.filename)
+            })}>{t(locale, 'Download .SIF')}</button>
+            <button className="chip" data-testid="download-sif-split" onClick={() => act(async () => {
+              const built = await props.repo.buildSif(props.actor, 'split')
+              for (const file of built.files) download(new TextEncoder().encode(file.content), file.filename)
+            })}>{t(locale, 'Split .SIF')}</button>
+            <button className="chip" onClick={() => act(async () => {
+              const lines = await props.repo.getPayrollLines(props.actor)
+              const row = lines.find((l) => l.employee_id === 'EMP-1042')
+              const emp = snap.employees.find((e) => e.id === 'EMP-1042')!
+              const { buildPayslipPdf } = await import('../../engines/pdfExporter')
+              const pdf = await buildPayslipPdf({ employeeId: emp.id, nameEn: emp.name_en, nameAr: emp.name_ar, netFils: row?.net_fils ?? 0, otFils: row?.ot_fils ?? 0, basicFils: emp.basic_fils })
+              download(pdf, 'payslip-EMP-1042-SAMPLE.pdf')
+            })}>{t(locale, 'Payslip')}</button>
+          </div>
         </div>
       </>
     )
@@ -986,15 +1086,17 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
       {pdc && (
         <>
           <div className="subject"><div><strong>{pdc.id}</strong><div className="muted">{pdc.party}</div><div className="muted">{formatDubaiShort(pdc.cheque_date)} · {formatAed(pdc.amount_fils)}</div></div></div>
-          <p>{pdc.state} → {pdc.state === 'Held' ? 'Deposited' : pdc.state === 'Deposited' ? 'Cleared or Bounced' : 'Closed'}</p>
-          {pdc.state === 'Held' && <button className="cta" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Deposited') })}>Deposit</button>}
-          {pdc.state === 'Deposited' && <button className="secondary" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Cleared') })}>Clear</button>}
-          {pdc.state === 'Deposited' && <button className="cta" data-testid="bounce-pdc" onClick={() => act(async () => {
-            const ok = window.confirm('Post the AED 100.00 return fee with this bounce?')
-            if (!ok) throw new Error('Bounce cancelled')
-            await props.repo.transitionPdc(props.actor, pdc.id, 'Bounced')
-          })}>Mark Bounced (Post-Deposit)</button>}
+          <p>{pdc.state} {routeArrow(locale)} {pdc.state === 'Held' ? 'Deposited' : pdc.state === 'Deposited' ? 'Cleared or Bounced' : 'Closed'}</p>
           {pdc.history[0] && <p className="muted">Last journal {pdc.history[pdc.history.length - 1]?.journal_id}</p>}
+          <div className="inspector-footer">
+            {pdc.state === 'Held' && <button className="cta" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Deposited') })}>Deposit</button>}
+            {pdc.state === 'Deposited' && <button className="secondary" onClick={() => act(async () => { await props.repo.transitionPdc(props.actor, pdc.id, 'Cleared') })}>Clear</button>}
+            {pdc.state === 'Deposited' && <button className="cta" data-testid="bounce-pdc" onClick={() => act(async () => {
+              const ok = window.confirm('Post the AED 100.00 return fee with this bounce?')
+              if (!ok) throw new Error('Bounce cancelled')
+              await props.repo.transitionPdc(props.actor, pdc.id, 'Bounced')
+            })}>Mark Bounced (Post-Deposit)</button>}
+          </div>
         </>
       )}
       {journal && !pdc && <div><p>{journal.memo}. Debit <bdi dir="ltr">{formatAed(journal.lines.reduce((s, l) => s + l.debitFils, 0))}</bdi> equals credit.</p>{journal.lines.map((line) => <p key={`${line.account}-${line.debitFils}-${line.creditFils}`}>{accountLabel(line.account)} · Dr <bdi dir="ltr">{formatAed(line.debitFils)}</bdi> · Cr <bdi dir="ltr">{formatAed(line.creditFils)}</bdi></p>)}</div>}
@@ -1004,7 +1106,7 @@ function Inspector(props: { tab: string; rail: string; snap: SeedSnapshot; curre
   )
 }
 
-function SettlementBlock({ snap, exitId, actor, repo, act, setSelected }: { snap: SeedSnapshot; exitId: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; setSelected: (v: string) => void }) {
+function settlementFigures(snap: SeedSnapshot, exitId: string) {
   const exit = snap.exits.find((e) => e.id === exitId)
   const emp = snap.employees.find((e) => e.id === exit?.employee_id)
   if (!exit || !emp) return null
@@ -1017,6 +1119,13 @@ function SettlementBlock({ snap, exitId, actor, repo, act, setSelected }: { snap
     outstandingLoanFils: exit.loan_fils,
     nationality: emp.nationality,
   })
+  return { exit, emp, result }
+}
+
+function SettlementBlock({ snap, exitId, actor, repo, act, setSelected, hideActions }: { snap: SeedSnapshot; exitId: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; setSelected: (v: string) => void; hideActions?: boolean }) {
+  const figures = settlementFigures(snap, exitId)
+  if (!figures) return null
+  const { exit, result } = figures
   return (
     <div>
       <p>Exit date {formatDubaiShort(exit.exit_date)}</p>
@@ -1026,7 +1135,20 @@ function SettlementBlock({ snap, exitId, actor, repo, act, setSelected }: { snap
       <p>Net settlement {formatAed(result.netSettlementFils)}</p>
       <p><bdi dir="ltr">14-day SLA</bdi></p>
       {exit.settled && <p data-testid="settlement-result">Settlement approved · Net {formatAed(result.netSettlementFils)}</p>}
-      <button className="cta" data-testid="settle-exit" disabled={!(exit.clearance.site && exit.clearance.camp && exit.clearance.hr && exit.clearance.finance) || exit.settled} onClick={() => act(async () => { await repo.settleExit(actor, exit.id); setSelected(exit.id) })}>Approve Gratuity Settlement</button>
+      {!hideActions && <SettlementActions snap={snap} exitId={exitId} actor={actor} repo={repo} act={act} setSelected={setSelected} locale="en" />}
+    </div>
+  )
+}
+
+function SettlementActions({ snap, exitId, actor, repo, act, setSelected, locale }: { snap: SeedSnapshot; exitId: string; actor: Actor; repo: WorkforceStore; act: (fn: () => Promise<void>) => Promise<void>; setSelected: (v: string) => void; locale: 'en' | 'ar' }) {
+  const figures = settlementFigures(snap, exitId)
+  if (!figures) return null
+  const { exit, result } = figures
+  const cleared = exit.clearance.site && exit.clearance.camp && exit.clearance.hr && exit.clearance.finance
+  return (
+    <>
+      <button className="cta" data-testid="settle-exit" disabled={!cleared || exit.settled} onClick={() => act(async () => { await repo.settleExit(actor, exit.id); setSelected(exit.id) })}>{t(locale, 'Approve Gratuity Settlement')}</button>
+      {!cleared && !exit.settled && <p className="action-reason">{t(locale, 'Complete clearance first')}</p>}
       <button className="secondary" data-testid="export-ff" disabled={!exit.settled} onClick={() => act(async () => {
         const { buildBilingualPdf } = await import('../../engines/pdfExporter')
         const pdf = await buildBilingualPdf('Final settlement', 'تسوية نهائية', [
@@ -1036,8 +1158,8 @@ function SettlementBlock({ snap, exitId, actor, repo, act, setSelected }: { snap
           { labelEn: 'Net settlement', labelAr: 'الصافي', value: formatAed(result.netSettlementFils) },
         ])
         download(pdf, 'final-settlement-SAMPLE.pdf')
-      })}>Export F&F PDF</button>
-    </div>
+      })}>{t(locale, 'Export F&F PDF')}</button>
+    </>
   )
 }
 

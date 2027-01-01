@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { formatDubaiLong, formatDubaiShort } from '../../config/demoClock'
+import { formatChartTick, formatDubaiLong, formatDubaiShort } from '../../config/demoClock'
 import { dailyPresentSeries, occupiedBeds, totalBeds } from '../../db/metrics'
 import type { SeedSnapshot } from '../../db/schema'
 import { formatAedCompact } from '../../engines/money'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
-import { campName, formatCount } from '../../shell/format'
+import { campName, formatCount, routeArrow } from '../../shell/format'
 import { download } from '../../shell/download'
 import { t } from '../../shell/i18n'
 
@@ -116,18 +116,18 @@ export function MobileOverview(props: {
                   type="button"
                   className={`aq-lollipop-stem ${i === hover ? 'on' : ''}`}
                   style={{ height: `${height}%` }}
-                  aria-label={`${formatCount(point.present)} ${t(locale, 'present')} ${formatDubaiShort(point.date)}`}
+                  aria-label={`${formatCount(point.present)} ${t(locale, 'present')} ${formatDubaiShort(point.date, locale)}`}
                   onClick={() => setHover(i)}
                 />
               )
             })}
             <div className="aq-lollipop-tooltip" data-testid="chart-tooltip">
               <strong><bdi dir="ltr">{formatCount(selected.present)}</bdi> <span>{t(locale, 'present')}</span></strong>
-              <div><bdi dir="ltr">{formatDubaiShort(selected.date)}</bdi></div>
+              <div><bdi dir={locale === 'ar' ? 'rtl' : 'ltr'}>{formatDubaiShort(selected.date, locale)}</bdi></div>
             </div>
           </div>
           <div className="chart-ticks">
-            {[0, 10, 20, 29].map((i) => <span key={series[i]!.date}><bdi dir="ltr">{formatDubaiShort(series[i]!.date).replace(/ \d{4}$/, '')}</bdi></span>)}
+            {[0, 10, 20, 29].map((i) => <span key={series[i]!.date}><bdi dir={locale === 'ar' ? 'rtl' : 'ltr'}>{formatChartTick(series[i]!.date, locale, false)}</bdi></span>)}
           </div>
         </div>
       </article>
@@ -164,7 +164,7 @@ export function MobileOverview(props: {
               <span className="aq-deck-avatar">{(emp?.name_en ?? 'AM').split(' ').map((p) => p[0]).join('').slice(0, 2)}</span>
               <span className="aq-deck-copy">
                 <strong>{emp?.name_en ?? t(locale, 'Camp Transfer')}</strong>
-                <span>{t(locale, 'Camp transfer')} · {campName(props.snap.camps, item?.from_camp_id)} → {campName(props.snap.camps, item?.to_camp_id)}</span>
+                <span>{t(locale, 'Camp transfer')} · {campName(props.snap.camps, item?.from_camp_id)} {routeArrow(locale)} {campName(props.snap.camps, item?.to_camp_id)}</span>
               </span>
               <span aria-hidden="true">↗</span>
             </div>

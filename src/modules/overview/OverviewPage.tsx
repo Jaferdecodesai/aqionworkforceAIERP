@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { formatDubaiLong, formatDubaiShort } from '../../config/demoClock'
+import { formatChartTick, formatDubaiLong, formatDubaiShort } from '../../config/demoClock'
 import { dailyPresentSeries } from '../../db/metrics'
 import type { SeedSnapshot } from '../../db/schema'
 import { formatAedCompact } from '../../engines/money'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
-import { formatCount } from '../../shell/format'
+import { formatCount, routeArrow } from '../../shell/format'
 import { download } from '../../shell/download'
 import { t } from '../../shell/i18n'
 import { useMobileLayout } from '../../shell/useMobileLayout'
@@ -120,7 +120,7 @@ export function OverviewPage(props: {
                     type="button"
                     className={`bar ${i === hover ? 'on' : ''}`}
                     style={{ height: `${height}%` }}
-                    aria-label={`${formatCount(point.present)} ${t(locale, 'present')} ${formatDubaiShort(point.date)}`}
+                    aria-label={`${formatCount(point.present)} ${t(locale, 'present')} ${formatDubaiShort(point.date, locale)}`}
                     onClick={() => setHover(i)}
                     onMouseEnter={() => setHover(i)}
                   />
@@ -128,10 +128,10 @@ export function OverviewPage(props: {
               })}
             </div>
             <div className="chart-ticks">
-              {[0, 9, 19, 29].map((i) => <span key={series[i]!.date}><bdi dir="ltr">{formatDubaiShort(series[i]!.date)}</bdi></span>)}
+              {[0, 9, 19, 29].map((i) => <span key={series[i]!.date}><bdi dir={locale === 'ar' ? 'rtl' : 'ltr'}>{formatChartTick(series[i]!.date, locale)}</bdi></span>)}
             </div>
           </div>
-          <div className="tooltip"><bdi dir="ltr">{formatCount(selected.present)}</bdi> {t(locale, 'present')}<br /><bdi dir="ltr">{formatDubaiShort(selected.date)}</bdi></div>
+          <div className="tooltip"><bdi dir="ltr">{formatCount(selected.present)}</bdi> {t(locale, 'present')}<br /><bdi dir={locale === 'ar' ? 'rtl' : 'ltr'}>{formatDubaiShort(selected.date, locale)}</bdi></div>
         </article>
         <article className="hero hero-grid">
           <div className="hero-top">
@@ -150,11 +150,11 @@ export function OverviewPage(props: {
               </div>
               <div className="deck-route">
                 <span>Al Muhaisnah Camp A</span>
-                <span aria-hidden="true">→</span>
+                <span aria-hidden="true">{routeArrow(locale)}</span>
                 <span>Al Quoz Camp B</span>
               </div>
               <div className="deck-meta">{emp?.name_en} · {emp?.trade}</div>
-              <div className="muted">Room 14B → Bed 3A · Site: Downtown</div>
+              <div className="muted">Room 14B {routeArrow(locale)} Bed 3A · Site: Downtown</div>
               <div className="deck-actions">
                 <button className="cta" disabled={!item || item.status !== 'Pending'} onClick={() => item && void props.onApprove(item.id)}>{t(locale, 'Approve')}</button>
                 <button className="secondary" onClick={props.onReject}>{t(locale, 'Reject')}</button>
