@@ -340,13 +340,13 @@ h1 { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: -0.03em; line
 /* Mode B 4-Column Viewport-Locked Shell */
 .modeb {
   display: grid;
-  grid-template-columns: 64px 272px minmax(0, 1fr) 360px;
+  grid-template-columns: 204px 272px minmax(0, 1fr) 360px;
   gap: 16px;
   height: calc(100vh - 196px);
   min-height: 520px;
 }
 .modeb.with-kpis { height: calc(100vh - 210px); }
-.modeb.expanded { grid-template-columns: 64px minmax(0, 1fr) 360px; }
+.modeb.expanded { grid-template-columns: 204px minmax(0, 1fr) 360px; }
 
 .rail, .queue, .canvas, .inspector {
   background: var(--aq-pane-warm);
@@ -366,24 +366,26 @@ h1 { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: -0.03em; line
 .rail {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  padding: 10px 0;
-  gap: 6px;
+  align-items: stretch;
+  padding: 10px 8px;
+  gap: 4px;
   overflow-y: auto;
   overflow-x: hidden;
 }
 .rail button {
-  width: 44px;
-  height: 44px;
+  width: 100%;
   min-height: 44px;
+  height: auto;
   border: 0;
   border-radius: 12px;
   background: transparent;
   color: var(--aq-ink-secondary);
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  justify-content: center;
-  padding: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: start;
   position: relative;
 }
 .rail button:hover { background: var(--aq-surface-tint); color: var(--aq-accent); }
@@ -393,8 +395,9 @@ h1 { margin: 0; font-size: 34px; font-weight: 500; letter-spacing: -0.03em; line
   box-shadow: inset 3px 0 0 var(--aq-accent);
 }
 html[dir="rtl"] .rail button.active { box-shadow: inset -3px 0 0 var(--aq-accent); }
-.rail svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; }
-.rail-label { display: none; }
+.rail svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; flex: 0 0 19px; }
+.rail-label { display: block; font-size: 13px; font-weight: 500; line-height: 1.25; min-width: 0; }
+.rail button.active .rail-label { font-weight: 600; }
 .rail-settings { margin-top: auto; }
 
 .queue, .canvas, .inspector {
@@ -439,7 +442,7 @@ html[dir="rtl"] .queue-card.selected {
 }
 .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
 .queue-card strong { font-size: 13.5px; font-weight: 600; line-height: 1.3; white-space: normal; word-break: break-word; }
-.filters { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
+.filters { display: flex; flex: 0 0 auto; gap: 5px; flex-wrap: wrap; margin-bottom: 10px; }
 .chip {
   min-height: 32px; border-radius: 9999px; border: 1px solid var(--aq-border);
   background: transparent; color: inherit; padding: 3px 10px; font-size: 12px; white-space: nowrap;
@@ -617,9 +620,13 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .dev-panel { position: fixed; inset-inline-start: 12px; bottom: 12px; background: #0B101A; color: #fff; border-radius: 12px; padding: 6px 10px; font-size: 11px; z-index: 30; opacity: 0.85; }
 .mobile-back, .mobile-only, .mobile-subview-bar, .bottom-tabs, .mobile-sticky-cta, .sheet-header, .sheet-handle, .sheet-backdrop { display: none; }
 
+@media (max-width: 1320px) {
+  .modeb { grid-template-columns: 188px 248px minmax(0, 1fr) 320px; }
+  .modeb.expanded { grid-template-columns: 188px minmax(0, 1fr) 320px; }
+}
+
 @media (max-width: 1279px) {
   .bento { grid-template-columns: 1.5fr 1fr; }
-  .modeb { grid-template-columns: 64px 248px minmax(0, 1fr) 320px; }
   .tab { padding: 0 10px; font-size: 13px; }
   .brand-pill { flex: 1 1 260px; max-width: 390px; }
   .search-pill { flex: 1 1 120px; }
@@ -631,6 +638,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   .tabs { flex: 1 1 auto; justify-content: center; overflow-x: auto; }
   .bento { grid-template-columns: 1fr; }
   .modeb { grid-template-columns: 64px 248px minmax(0, 1fr); height: calc(100vh - 220px); }
+  .modeb.expanded { grid-template-columns: 64px minmax(0, 1fr); }
+  .rail { align-items: center; padding: 10px 6px; }
+  .rail button { width: 44px; justify-content: center; padding: 0; }
+  .rail-label { display: none; }
   .inspector {
     position: fixed; inset-block: 80px 20px; inset-inline-end: 16px; width: min(360px, calc(100% - 32px));
     z-index: 40; box-shadow: 0 20px 50px rgba(4, 35, 29, 0.35);

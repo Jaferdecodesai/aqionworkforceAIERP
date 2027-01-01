@@ -12,7 +12,7 @@ import { buildSearchIndex, searchIndex, type SearchHit } from './searchIndex'
 import { generateSeed } from './seed2500'
 import { payrollWorker, runWorker, seedWorker } from '../workers/runWorker'
 import type { PayrollLineResult } from '../engines/payrollEngine'
-import type { SifFile } from '../engines/wpsSifGenerator'
+import type { SifEmployeeLine, SifFile } from '../engines/wpsSifGenerator'
 import { DEFAULT_WPS_GATE } from '../config/wpsGateConfig'
 import type { Actor, IAqionWorkforceRepo } from './repository'
 import type {
@@ -34,6 +34,7 @@ function clone<T>(value: T): T {
 export class WorkforceStore implements IAqionWorkforceRepo {
   private snapshot: SeedSnapshot | null = null
   private index: SearchHit[] = []
+  private payrollDirty = false
   private persist: PersistPort | null
   workerFallback: string | null = null
 
@@ -46,9 +47,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return this.snapshot
   }
 
-  private async commit(): Promise<void> {
+  private async commit(reindex = false): Promise<void> {
     const snap = this.require()
-    this.index = buildSearchIndex(snap)
+    if (reindex) this.index = buildSearchIndex(snap)
     if (this.persist) await this.persist.save(snap, SEED_VERSION)
   }
 
@@ -74,6 +75,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     this.snapshot.purchaseRequisitions ??= []
     const payrollHydrated = this.hydrateDemoPayroll()
     this.index = buildSearchIndex(this.snapshot)
+    this.payrollDirty = false
     this.purgeExpiredPings()
     if (reseeded || payrollHydrated) await this.commit()
     return { snapshot: clone(this.snapshot), hydratedMs: performance.now() - started, reseeded }
@@ -91,8 +93,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     this.workerFallback = generated.fallbackReason
     this.snapshot = generated.result?.snapshot ?? generateSeed()
     this.hydrateDemoPayroll()
+    this.payrollDirty = false
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'demo.reset', entity: 'system', detail: generated.usedWorker ? 'Demo data reset via seed worker' : `Demo data reset; ${generated.fallbackReason}` })
-    await this.commit()
+    await this.commit(true)
     return clone(this.snapshot)
   }
 
@@ -120,8 +123,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const idx = snap.employees.findIndex((e) => e.id === employee.id)
     if (idx >= 0) snap.employees[idx] = employee
     else snap.employees.push(employee)
+    this.payrollDirty = true
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.upsert', entity: employee.id, detail: employee.name_en })
-    await this.commit()
+    await this.commit(true)
     return clone(employee)
   }
 
@@ -237,7 +241,10 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     }
     req.status = decision
     req.approver_id = actor.userId
-    if (sheet) this.require().timesheets.push(sheet)
+    if (sheet) {
+      this.require().timesheets.push(sheet)
+      this.payrollDirty = true
+    }
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'ess.decide', entity: requestId, detail: decision })
     await this.commit()
     return clone(req)
@@ -279,6 +286,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       throw err
     }
     this.require().timesheets.push(sheet)
+    this.payrollDirty = true
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'timesheet.add', entity: sheet.id, detail: sheet.work_date })
     await this.commit()
     return clone(sheet)
@@ -560,9 +568,10 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const computed = workerResult.result?.lines ?? computePayrollBatch(inputs, gate)
     const lines = this.mapPayrollLines(snap, computed)
     const run = this.writePayrollRun(snap, lines, 'Locked')
+    this.payrollDirty = false
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.run', entity: run.id, detail: String(lines.length) })
     await this.commit()
-    return { run: clone(run), lines: clone(lines), elapsedMs: performance.now() - started }
+    return { run: { ...run }, lines: lines.map((l) => ({ ...l })), elapsedMs: performance.now() - started }
   }
 
   private exceptionOpts(snap: SeedSnapshot): { forceAdvance: Record<string, number>; forceIban: Record<string, string> } {
@@ -604,23 +613,51 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       payEnd: DEMO_PAY_END,
       daysInPeriod: 31,
     }
-    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
-    const workerResult = await runWorker<{ lines: PayrollLineResult[]; files: SifFile[] }>(payrollWorker, {
-      employees: inputs,
-      sifMode: mode,
-      gate: DEFAULT_WPS_GATE,
-      sifMeta,
-    })
-    this.workerFallback = workerResult.fallbackReason
-    const computed = workerResult.result?.lines ?? computePayrollBatch(inputs, DEFAULT_WPS_GATE)
-    const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
-    if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
+    const run = snap.payrollRuns[0]
+    const reuseLockedLines = !this.payrollDirty && (run?.status === 'Locked' || run?.status === 'Posted') && snap.payrollLines.length > 0 && !snap.payrollExceptions.length
+    let sifLines: SifEmployeeLine[]
     let files: SifFile[]
-    if (workerResult.result?.files?.length) {
-      files = workerResult.result.files
+    if (reuseLockedLines) {
+      if (snap.payrollLines.some((l) => l.wps_status === 'Blocked')) {
+        const count = snap.payrollLines.filter((l) => l.wps_status === 'Blocked').length
+        throw new Error(`WPS gate blocked ${count} lines`)
+      }
+      sifLines = toSifLines(snap.employees, snap.payrollLines.map((l) => ({
+        employeeId: l.employee_id,
+        proratedFixedFils: l.fixed_fils,
+        variableFils: l.ot_fils,
+        netPayFils: l.net_fils,
+        otTotalFils: l.ot_fils,
+      })))
+      const workerResult = await runWorker<{ files: SifFile[] }>(payrollWorker, {
+        employees: [],
+        sifLines,
+        sifMode: mode,
+        gate: DEFAULT_WPS_GATE,
+        sifMeta,
+      })
+      this.workerFallback = workerResult.fallbackReason
+      files = workerResult.result?.files?.length
+        ? workerResult.result.files
+        : (mode === 'split' ? buildSifFiles(sifLines, sifMeta) : [buildCombinedSif(sifLines, sifMeta)])
     } else {
-      const sifLines = toSifLines(snap.employees, computed)
-      files = mode === 'split' ? buildSifFiles(sifLines, sifMeta) : [buildCombinedSif(sifLines, sifMeta)]
+      const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
+      const workerResult = await runWorker<{ lines: PayrollLineResult[]; files: SifFile[] }>(payrollWorker, {
+        employees: inputs,
+        sifMode: mode,
+        gate: DEFAULT_WPS_GATE,
+        sifMeta,
+      })
+      this.workerFallback = workerResult.fallbackReason
+      const computed = workerResult.result?.lines ?? computePayrollBatch(inputs, DEFAULT_WPS_GATE)
+      const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
+      if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
+      if (workerResult.result?.files?.length) {
+        files = workerResult.result.files
+      } else {
+        sifLines = toSifLines(snap.employees, computed)
+        files = mode === 'split' ? buildSifFiles(sifLines, sifMeta) : [buildCombinedSif(sifLines, sifMeta)]
+      }
     }
     if (snap.payrollRuns[0]) snap.payrollRuns[0].sif_built = true
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.sif', entity: snap.payrollRuns[0]?.id ?? 'RUN-122026', detail: 'sif_built' })
@@ -866,7 +903,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (!emp || emp.status !== 'Pending') throw new Error('Only pending imported employees can be approved')
     emp.status = 'Active'
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.approve', entity: employeeId, detail: 'Pending import approved' })
-    await this.commit()
+    await this.commit(true)
     return clone(emp)
   }
 
@@ -912,7 +949,7 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       })
     }
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'employee.import', entity: 'csv', detail: `${result.accepted.length} accepted, ${result.rejected.length} rejected` })
-    await this.commit()
+    await this.commit(true)
     return { accepted: result.accepted.length, duplicates: result.duplicates, rejected: result.rejected }
   }
 

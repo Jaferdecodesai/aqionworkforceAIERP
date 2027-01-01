@@ -269,7 +269,8 @@
     font-weight: 600;
   }
 
-  .queue .filters { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
+  .queue { overflow: visible; }
+  .queue .filters { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; min-height: 46px; padding-bottom: 2px; margin-bottom: 10px; scrollbar-width: none; }
   .queue .filters::-webkit-scrollbar { display: none; }
   .queue .filters .chip { flex: 0 0 auto; min-height: 44px; padding: 0 12px; }
   .queue-scroll { max-height: calc(100dvh - 230px); }
