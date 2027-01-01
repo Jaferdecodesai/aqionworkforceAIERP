@@ -134,7 +134,7 @@ for (const width of [1440, 390] as const) {
       else {
         await page.getByRole('button', { name: /Close inspector|إغلاق لوحة القرار/ }).click()
         await expect(page.getByRole('button', { name: /Blocked|موقوف/ })).toContainText('0')
-        await page.getByRole('button', { name: /^(All|الكل)/ }).click()
+        await page.locator('.filters').getByRole('button', { name: /^(All|الكل)/ }).click()
         await openRecord(page)
       }
       await expect(page.getByTestId('lock-cards')).toBeEnabled()
