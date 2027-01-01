@@ -17,6 +17,45 @@ export interface AccountBalance {
   balanceFils: Fils
 }
 
+export const ACCOUNT_NAMES: Record<string, string> = {
+  '1001': 'Petty Cash',
+  '1002': 'Bank Account (AED)',
+  '1003': 'PDC Receivable',
+  '1004': 'PDC Held - Security Deposit',
+  '1105': 'VAT Input (5%)',
+  '1200': 'Accounts Receivable',
+  '2000': 'Accounts Payable',
+  '2001': 'Security Deposits Payable',
+  '2003': 'PDC Payable',
+  '2105': 'VAT Output (5%)',
+  '2200': 'Payroll Clearing',
+  '2300': 'EOSB Gratuity Provision',
+  '3000': "Owner's Equity",
+  '3100': 'Retained Earnings',
+  '4000': 'Manpower Supply Revenue',
+  '5100': 'Direct Salary Expense',
+  '5200': 'Site Material & Subcontract Expense',
+  '6100': 'Bank & Return Fees',
+}
+
+export function accountName(account: string): string {
+  return ACCOUNT_NAMES[account] ?? account
+}
+
+export function accountLabel(account: string): string {
+  const name = ACCOUNT_NAMES[account]
+  return name ? `${account} · ${name}` : account
+}
+
+export function accountGroup(account: string): string {
+  if (account.startsWith('1')) return 'Assets'
+  if (account.startsWith('2')) return 'Liabilities'
+  if (account.startsWith('3')) return 'Equity'
+  if (account.startsWith('4')) return 'Revenue'
+  if (account.startsWith('5')) return 'Direct Manpower & Site Costs'
+  return 'Operating Expenses'
+}
+
 export function trialBalance(journals: PostedJournal[]): { rows: AccountBalance[]; debitFils: Fils; creditFils: Fils; deltaFils: Fils } {
   const map = new Map<string, AccountBalance>()
   for (const jv of journals) {
@@ -34,28 +73,34 @@ export function trialBalance(journals: PostedJournal[]): { rows: AccountBalance[
   return { rows, debitFils, creditFils, deltaFils: debitFils - creditFils }
 }
 
-export const ACCOUNT_NAMES: Record<string, string> = {
-  '1001': 'Petty Cash',
-  '1002': 'Bank Account (AED)',
-  '1003': 'PDC Receivable',
-  '1200': 'Accounts Receivable',
-  '2000': 'Accounts Payable',
-  '2003': 'PDC Payable',
-  '2200': 'Payroll Clearing',
-  '3000': "Owner's Equity",
-  '3100': 'Retained Earnings',
-  '4000': 'Revenue',
-  '5100': 'Salary Expense',
-  '6100': 'Bank Charges',
+export function fullChartOfAccounts(journals: PostedJournal[]): AccountBalance[] {
+  const tb = trialBalance(journals)
+  const byCode = new Map(tb.rows.map((r) => [r.account, r]))
+  const codes = new Set([...Object.keys(ACCOUNT_NAMES), ...byCode.keys()])
+  return [...codes]
+    .sort((a, b) => a.localeCompare(b))
+    .map((account) => byCode.get(account) ?? { account, debitFils: 0, creditFils: 0, balanceFils: 0 })
 }
 
-export function accountName(account: string): string {
-  return ACCOUNT_NAMES[account] ?? account
-}
-
-export function accountLabel(account: string): string {
-  const name = ACCOUNT_NAMES[account]
-  return name ? `${account} · ${name}` : account
+export function profitAndLoss(journals: PostedJournal[]): {
+  revenueRows: AccountBalance[]
+  expenseRows: AccountBalance[]
+  totalRevenueFils: Fils
+  totalExpenseFils: Fils
+  netProfitFils: Fils
+} {
+  const tb = trialBalance(journals)
+  const revenueRows = tb.rows.filter((r) => r.account.startsWith('4'))
+  const expenseRows = tb.rows.filter((r) => r.account.startsWith('5') || r.account.startsWith('6'))
+  const totalRevenueFils = revenueRows.reduce((s, r) => s + r.creditFils - r.debitFils, 0)
+  const totalExpenseFils = expenseRows.reduce((s, r) => s + r.debitFils - r.creditFils, 0)
+  return {
+    revenueRows,
+    expenseRows,
+    totalRevenueFils,
+    totalExpenseFils,
+    netProfitFils: totalRevenueFils - totalExpenseFils,
+  }
 }
 
 export function balanceSheet(journals: PostedJournal[]): { assetsFils: Fils; liabilitiesFils: Fils; equityFils: Fils; differenceFils: Fils } {

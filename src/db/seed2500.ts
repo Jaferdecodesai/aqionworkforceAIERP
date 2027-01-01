@@ -4,8 +4,8 @@ import { findTransition, bounceFeeJournal } from '../engines/pdcAccounting'
 import { ROLE_SEATS, type Role } from '../rbac/can'
 import { mulberry32, pick } from './prng'
 import type {
-  ActivityItem, AuditEntry, Camp, CampRoom, DailyTask, Employee, EmployeeDocument, EssRequest,
-  ExitCase, JournalEntry, Loan, LocationPing, PdcRecord, SeedSnapshot, Settings, SystemUser,
+  ActivityItem, AuditEntry, Camp, CampRoom, DailySiteReportRecord, DailyTask, Employee, EmployeeDocument, EssRequest,
+  ExitCase, JournalEntry, Loan, LocationPing, PdcRecord, PurchaseRequisition, SeedSnapshot, Settings, SiteMusterRecord, SystemUser,
   Timesheet, Transfer, WorkSite,
 } from './schema'
 
@@ -28,6 +28,21 @@ const SITE_NAMES = [
   'Dubai Marina MEP Tower', 'Downtown Facade', 'JAFZA Logistics Hub', 'Abu Dhabi Saadiyat Villas',
   'Mussafah Substation', 'Sharjah Airport Cargo', 'Business Bay MEP', 'Dubai South Warehouse',
   'Yas Island Villas', 'KIZAD Fabrication', 'Al Quoz Workshop', 'Silicon Oasis FM',
+]
+
+const TASK_SCOPES = [
+  'Main LV switchgear termination & megger test',
+  'Chilled water riser copper header installation',
+  'Structural raft slab reinforcement & rebar tie-off',
+  'Curtain-wall mullion bracket anchoring (Levels 14–18)',
+  'High-bay ducting insulation & pressure test',
+  'Substation trenching & HV conduit sleeving',
+  'Potable water booster pump skid commissioning',
+  'Fire-rated masonry blockwork & lintel curing',
+  'Roof HVAC package unit rigging & vibration pads',
+  'Steel truss gusset welding & NDT ultrasonic scan',
+  'MEP workshop pre-fab manifold assembly',
+  'District cooling valve chamber flushing',
 ]
 
 function empId(n: number): string {
@@ -76,7 +91,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     lat: 24.3 + i * 0.02,
     lng: 54.4 + i * 0.03,
     geofence_radius_m: 250,
-    trade_quotas: { Electrician: 40, Mason: 30, 'HVAC Technician': 20, 'Steel Fixer': 25, Plumber: 18, Helper: 50 },
+    trade_quotas: { Electrician: 38, Mason: 34, 'HVAC Technician': 28, 'Steel Fixer': 30, Plumber: 24, Helper: 42, Supervisor: 12 },
   }))
 
   const employees: Employee[] = []
@@ -212,17 +227,179 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     doc.expiry_date = null
   }
 
-  const tasks: DailyTask[] = sites.map((site, i) => ({
+  const tasks: DailyTask[] = []
+  sites.forEach((site, i) => {
+    const siteCrew = employees.filter((e) => e.site_id === site.id)
+    const status: DailyTask['status'] = i % 3 === 0 ? 'Finished' : i % 3 === 1 ? 'Pending / Blocked' : 'In Progress'
+    const progress = status === 'Finished' ? 100 : status === 'Pending / Blocked' ? 35 + (i * 5) % 25 : 55 + (i * 7) % 35
+    tasks.push({
+      tenant_id: TENANT_ID,
+      id: `TASK-${i + 1}`,
+      site_id: site.id,
+      date: DEMO_TODAY,
+      start_date: addDays(DEMO_TODAY, -6),
+      target_date: addDays(DEMO_TODAY, i % 3 === 0 ? 0 : 4 + (i % 5)),
+      task_code: `WO-${100 + i}`,
+      trade: TRADES[i % 6]!,
+      scope: TASK_SCOPES[i % TASK_SCOPES.length]!,
+      progress_pct: progress,
+      status,
+      crew_ids: siteCrew.slice(0, 14).map((e) => e.id),
+      crew_size: 12 + (i % 7) * 2,
+      blocker_note: status === 'Pending / Blocked' ? 'Awaiting consultant MEP clearance & copper header delivery' : undefined,
+      completed_at_gst: status === 'Finished' ? '2026-12-31T09:40:00+04:00' : undefined,
+      escalated: status === 'Pending / Blocked' && i < 5,
+    })
+  })
+  // Add 6 secondary work orders for high-volume sites
+  for (let k = 0; k < 6; k++) {
+    const site = sites[k]!
+    const status: DailyTask['status'] = k % 2 === 0 ? 'In Progress' : 'Finished'
+    tasks.push({
+      tenant_id: TENANT_ID,
+      id: `TASK-${13 + k}`,
+      site_id: site.id,
+      date: DEMO_TODAY,
+      start_date: addDays(DEMO_TODAY, -3),
+      target_date: addDays(DEMO_TODAY, 6),
+      task_code: `WO-${210 + k}`,
+      trade: TRADES[(k + 2) % 6]!,
+      scope: TASK_SCOPES[(k + 4) % TASK_SCOPES.length]!,
+      progress_pct: status === 'Finished' ? 100 : 72,
+      status,
+      crew_ids: employees.filter((e) => e.site_id === site.id).slice(14, 24).map((e) => e.id),
+      crew_size: 10 + k,
+      completed_at_gst: status === 'Finished' ? '2026-12-30T17:15:00+04:00' : undefined,
+    })
+  }
+
+  const dsrReports: DailySiteReportRecord[] = [
+    {
+      tenant_id: TENANT_ID,
+      id: 'DSR-20261231-01',
+      date: DEMO_TODAY,
+      site_id: 'SITE-01',
+      supervisor_name: 'Site Manager 1',
+      present_count: 190,
+      absent_count: 16,
+      half_day_count: 2,
+      ot_hours: 23,
+      work_completed: 'Completed Level 12 main LV riser termination and megger insulation test.',
+      pending_blockers: 'Chilled water riser copper header awaiting crane hoist slot.',
+      materials_required: 'HVAC Copper Piping (60m)',
+      remarks: 'All PPE checks verified during morning toolbox talk.',
+      submitted_at_gst: '2026-12-31T08:30:00+04:00',
+    },
+    {
+      tenant_id: TENANT_ID,
+      id: 'DSR-20261231-02',
+      date: DEMO_TODAY,
+      site_id: 'SITE-02',
+      supervisor_name: 'Site Manager 2',
+      present_count: 201,
+      absent_count: 8,
+      half_day_count: 0,
+      ot_hours: 26,
+      work_completed: 'Installed 32 curtain-wall mullion brackets on Levels 14–16.',
+      pending_blockers: 'Safety harness recertification pending for 4 facade technicians.',
+      materials_required: 'Safety PPE Harnesses (12 sets)',
+      remarks: 'Zero near-miss incidents reported.',
+      submitted_at_gst: '2026-12-31T09:15:00+04:00',
+    },
+  ]
+
+  const musterRecords: SiteMusterRecord[] = sites.slice(0, 4).map((site, i) => ({
     tenant_id: TENANT_ID,
-    id: `TASK-${i + 1}`,
     site_id: site.id,
     date: DEMO_TODAY,
-    task_code: `WO-${100 + i}`,
-    trade: TRADES[i % TRADES.length]!,
-    scope: 'Daily crew installation and inspection',
-    progress_pct: 40 + (i * 5) % 50,
-    crew_ids: employees.filter((e) => e.site_id === site.id).slice(0, 6).map((e) => e.id),
+    half_day: i % 3 === 0 ? 2 : 0,
+    ot_hours: 20 + i * 3,
+    confirmed: true,
+    confirmed_by: `Site Manager ${i + 1}`,
+    confirmed_at_gst: `2026-12-31T07:${String(15 + i * 5).padStart(2, '0')}:00+04:00`,
   }))
+
+  const purchaseRequisitions: PurchaseRequisition[] = [
+    {
+      tenant_id: TENANT_ID,
+      id: 'PR-1001',
+      site_id: 'SITE-02',
+      item: 'Rebar Steel B500B · 16mm Bundle',
+      category: 'Structural Steel',
+      quantity: '14 Tons',
+      urgency: 'Critical',
+      estimated_cost_fils: 4_820_000,
+      status: 'Requested',
+      requested_by: 'Site Manager 2',
+      requested_at: '2026-12-31T08:15:00+04:00',
+    },
+    {
+      tenant_id: TENANT_ID,
+      id: 'PR-1002',
+      site_id: 'SITE-01',
+      item: 'HVAC Copper Piping & Insulated Fittings',
+      category: 'MEP Materials',
+      quantity: '60 Meters',
+      urgency: 'Urgent',
+      estimated_cost_fils: 2_450_000,
+      status: 'Requested',
+      requested_by: 'Site Manager 1',
+      requested_at: '2026-12-31T08:40:00+04:00',
+      dsr_id: 'DSR-20261231-01',
+    },
+    {
+      tenant_id: TENANT_ID,
+      id: 'PR-1003',
+      site_id: 'SITE-05',
+      item: 'Scaffold Couplers & Galvanized Planks',
+      category: 'Access Equipment',
+      quantity: '250 Units',
+      urgency: 'Routine',
+      estimated_cost_fils: 1_275_000,
+      status: 'Approved',
+      requested_by: 'Site Manager 5',
+      requested_at: '2026-12-30T15:20:00+04:00',
+    },
+    {
+      tenant_id: TENANT_ID,
+      id: 'PR-1004',
+      site_id: 'SITE-01',
+      item: 'Site Generator Diesel Fuel',
+      category: 'Fuel & Consumables',
+      quantity: '2,000 Liters',
+      urgency: 'Urgent',
+      estimated_cost_fils: 640_000,
+      status: 'Ordered',
+      requested_by: 'Site Manager 1',
+      requested_at: '2026-12-30T11:00:00+04:00',
+    },
+    {
+      tenant_id: TENANT_ID,
+      id: 'PR-1005',
+      site_id: 'SITE-03',
+      item: 'Safety PPE Helmets, Vests & Harnesses',
+      category: 'HSE Safety PPE',
+      quantity: '80 Sets',
+      urgency: 'Routine',
+      estimated_cost_fils: 960_000,
+      status: 'Requested',
+      requested_by: 'Site Manager 3',
+      requested_at: '2026-12-31T09:10:00+04:00',
+    },
+    {
+      tenant_id: TENANT_ID,
+      id: 'PR-1006',
+      site_id: 'SITE-07',
+      item: 'GI Cable Trays & Fire-Rated Conduits',
+      category: 'Electrical',
+      quantity: '180 Meters',
+      urgency: 'Routine',
+      estimated_cost_fils: 1_520_000,
+      status: 'Delivered',
+      requested_by: 'Site Manager 4',
+      requested_at: '2026-12-29T14:00:00+04:00',
+    },
+  ]
 
   const pings: LocationPing[] = [
     {
@@ -294,7 +471,7 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
   }
 
   const timesheets: Timesheet[] = []
-  // EMP-1042: prior approved pattern within the 2h daily OT cap. Script 2 adds a fresh 2h request.
+  // EMP-1042: prior approved pattern within the 2h daily OT cap. Script 2 adds a fresh 4h request.
   for (let d = 1; d <= 10; d++) {
     timesheets.push({
       tenant_id: TENANT_ID,
@@ -405,9 +582,10 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     { account: '1002', debitFils: 500_000_000, creditFils: 0 },
     { account: '3000', debitFils: 0, creditFils: 500_000_000 },
   ])
-  post('2026-12-05', 'Client invoice sample', [
-    { account: '1200', debitFils: 8_000_000, creditFils: 0 },
+  post('2026-12-05', 'Client invoice sample (incl. 5% UAE VAT)', [
+    { account: '1200', debitFils: 8_400_000, creditFils: 0 },
     { account: '4000', debitFils: 0, creditFils: 8_000_000 },
+    { account: '2105', debitFils: 0, creditFils: 400_000 },
   ])
 
   const pdcs: PdcRecord[] = []
@@ -427,7 +605,6 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     })
   }
 
-  // 18 PDCs: mix of received/issued. One bounced with full history. Vault excludes bounced, cleared, cancelled, returned.
   receive('PDC-08821', 'Al Jaber Group', 4_500_000, '2027-01-15', 'INV-1001')
   for (let i = 0; i < 10; i++) {
     receive(`PDC-R-${i + 1}`, `Customer ${i + 1}`, (i === 0 ? 112_800_000 : 1_200_000 + i * 50_000), addDays(DEMO_TODAY, 10 + i), null)
@@ -452,6 +629,24 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
 
   // Stale-window cheque: issue date more than 5 months before demo today.
   receive('PDC-STALE', 'Sample Stale LLC', 900_000, '2026-07-15', null)
+
+  // Security Deposit Cheque (lodgement blocked by FDL 50/2022 & Vault rules).
+  const secJv = post(DEMO_TODAY, 'Security Cheque PDC-SEC-01', [
+    { account: '1004', debitFils: 2_500_000, creditFils: 0 },
+    { account: '2001', debitFils: 0, creditFils: 2_500_000 },
+  ])
+  pdcs.push({
+    tenant_id: TENANT_ID,
+    id: 'PDC-SEC-01',
+    direction: 'Received',
+    party: 'Camp Lease Security Deposit',
+    amount_fils: 2_500_000,
+    cheque_date: '2027-06-30',
+    state: 'Held',
+    security: true,
+    invoice_id: null,
+    history: [{ at: DEMO_TODAY, from: 'Received', to: 'Held', journal_id: secJv }],
+  })
 
   for (let i = 0; i < 5; i++) {
     const amount = 800_000 + i * 25_000
@@ -554,6 +749,9 @@ export function generateSeed(seed = 20261231): SeedSnapshot {
     rooms,
     sites,
     tasks,
+    dsrReports,
+    musterRecords,
+    purchaseRequisitions,
     pings,
     transfers,
     timesheets,

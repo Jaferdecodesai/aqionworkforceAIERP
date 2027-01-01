@@ -1,5 +1,9 @@
 import type { Actor, IAqionWorkforceRepo } from './repository'
-import type { Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord, PayrollLine, PayrollRun, SeedSnapshot, Settings, Timesheet, Transfer } from './schema'
+import type {
+  DailySiteReportRecord, DailyTask, Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry,
+  PdcRecord, PayrollLine, PayrollRun, PurchaseRequisition, PurchaseStatus, SeedSnapshot, Settings,
+  SiteMusterRecord, TaskStatus, Timesheet, Transfer,
+} from './schema'
 import type { PdcState } from '../engines/pdcAccounting'
 
 /**
@@ -26,6 +30,12 @@ export class ApiAdapter implements IAqionWorkforceRepo {
   submitEss(actor: Actor, request: EssRequest): Promise<EssRequest> { void actor; void request; return this.unsupported() }
   decideEss(actor: Actor, requestId: string, decision: 'Approved' | 'Rejected'): Promise<EssRequest> { void actor; void requestId; void decision; return this.unsupported() }
   addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet> { void actor; void sheet; return this.unsupported() }
+  submitDsr(actor: Actor, input: Omit<DailySiteReportRecord, 'id' | 'tenant_id' | 'submitted_at_gst'> & { createPurchase?: boolean }): Promise<DailySiteReportRecord> { void actor; void input; return this.unsupported() }
+  confirmSiteMuster(actor: Actor, input: { siteId: string; date: string; halfDay: number; otHours: number }): Promise<SiteMusterRecord> { void actor; void input; return this.unsupported() }
+  reassignWorkerSite(actor: Actor, employeeId: string, toSiteId: string): Promise<Employee> { void actor; void employeeId; void toSiteId; return this.unsupported() }
+  updateTaskStatus(actor: Actor, taskId: string, status: TaskStatus, escalate?: boolean): Promise<DailyTask> { void actor; void taskId; void status; void escalate; return this.unsupported() }
+  createPurchaseRequisition(actor: Actor, input: Omit<PurchaseRequisition, 'id' | 'tenant_id' | 'status' | 'requested_by' | 'requested_at'>): Promise<PurchaseRequisition> { void actor; void input; return this.unsupported() }
+  transitionPurchaseRequisition(actor: Actor, id: string, to: PurchaseStatus, postApCommitment?: boolean): Promise<PurchaseRequisition> { void actor; void id; void to; void postApCommitment; return this.unsupported() }
   clearPayrollExceptions(actor: Actor): Promise<void> { void actor; return this.unsupported() }
   getPayrollLines(actor: Actor): Promise<PayrollLine[]> { void actor; return this.unsupported() }
   lockTimeCards(actor: Actor): Promise<void> { void actor; return this.unsupported() }

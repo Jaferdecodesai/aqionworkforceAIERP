@@ -76,16 +76,73 @@ export interface WorkSite {
   trade_quotas: Record<string, number>
 }
 
+export type TaskStatus = 'In Progress' | 'Pending / Blocked' | 'Finished'
+
 export interface DailyTask {
   tenant_id: string
   id: string
   site_id: string
   date: string
+  start_date: string
+  target_date: string
   task_code: string
   trade: string
   scope: string
   progress_pct: number
+  status: TaskStatus
   crew_ids: string[]
+  crew_size: number
+  blocker_note?: string
+  completed_at_gst?: string
+  escalated?: boolean
+}
+
+export interface DailySiteReportRecord {
+  tenant_id: string
+  id: string
+  date: string
+  site_id: string
+  supervisor_name: string
+  present_count: number
+  absent_count: number
+  half_day_count: number
+  ot_hours: number
+  work_completed: string
+  pending_blockers: string
+  materials_required: string
+  remarks: string
+  submitted_at_gst: string
+}
+
+export interface SiteMusterRecord {
+  tenant_id: string
+  site_id: string
+  date: string
+  absent_override?: number
+  half_day: number
+  ot_hours: number
+  confirmed: boolean
+  confirmed_by?: string
+  confirmed_at_gst?: string
+}
+
+export type PurchaseUrgency = 'Routine' | 'Urgent' | 'Critical'
+export type PurchaseStatus = 'Requested' | 'Approved' | 'Ordered' | 'Delivered'
+
+export interface PurchaseRequisition {
+  tenant_id: string
+  id: string
+  site_id: string
+  item: string
+  category: string
+  quantity: string
+  urgency: PurchaseUrgency
+  estimated_cost_fils: Fils
+  status: PurchaseStatus
+  requested_by: string
+  requested_at: string
+  dsr_id?: string
+  ap_journal_id?: string
 }
 
 export interface LocationPing {
@@ -282,6 +339,9 @@ export interface SeedSnapshot {
   rooms: CampRoom[]
   sites: WorkSite[]
   tasks: DailyTask[]
+  dsrReports: DailySiteReportRecord[]
+  musterRecords: SiteMusterRecord[]
+  purchaseRequisitions: PurchaseRequisition[]
   pings: LocationPing[]
   transfers: Transfer[]
   timesheets: Timesheet[]
@@ -302,5 +362,5 @@ export interface SeedSnapshot {
   roleRevisions: RoleRevision[]
 }
 
-export const SEED_VERSION = 11
+export const SEED_VERSION = 12
 export const SCHEMA_VERSION = 6

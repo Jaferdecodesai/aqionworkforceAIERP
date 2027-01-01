@@ -64,7 +64,7 @@ describe('seed, vault, sif, access', () => {
     expect(ibanMod97(a.employees[1041]!.iban)).toBe(true)
     const vault = pdcVault(a.pdcs)
     expect(a.pdcs.some((p) => p.state === 'Bounced')).toBe(true)
-    expect(vault.count).toBe(a.pdcs.filter((p) => p.state === 'Held' || p.state === 'Deposited').length)
+    expect(vault.count).toBe(a.pdcs.filter((p) => !p.security && (p.state === 'Held' || p.state === 'Deposited')).length)
   })
 
   it('builds split SIF totals from net pay with valid IBANs', () => {

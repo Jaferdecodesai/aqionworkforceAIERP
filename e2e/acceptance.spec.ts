@@ -15,22 +15,25 @@ async function persona(page: Page, label: string) {
 
 async function openRail(page: Page, name: string) {
   await expect(page.locator('.sandbox')).toBeVisible({ timeout: 20000 })
-  const select = page.locator('select.mobile-rail-select')
-  if (await select.isVisible()) {
-    await select.selectOption(name)
-    return
-  }
   await page.getByRole('button', { name, exact: true }).click()
 }
 
 async function openRecord(page: Page, name?: RegExp | string) {
   const inspector = page.locator('.inspector')
   if (await inspector.isVisible()) return
-  const card = name
-    ? page.locator('.queue-card').filter({ hasText: name }).first()
-    : page.locator('.queue-card').first()
-  if (await card.isVisible()) await card.click()
-  await expect(inspector).toBeVisible()
+  const canvas = page.locator('.canvas')
+  if (!(await canvas.isVisible())) {
+    const card = name
+      ? page.locator('.queue-card').filter({ hasText: name }).first()
+      : page.locator('.queue-card').first()
+    if (await card.isVisible()) await card.click()
+    await expect(canvas).toBeVisible()
+  }
+  const openBtn = page.locator('.mobile-sticky-cta button')
+  if (await openBtn.isVisible()) {
+    await openBtn.click()
+    await expect(inspector).toBeVisible()
+  }
 }
 
 async function decision(page: Page) {
@@ -39,8 +42,14 @@ async function decision(page: Page) {
 
 async function evidence(page: Page) {
   const canvas = page.locator('.canvas')
-  if (await canvas.isVisible()) return
-  await openRecord(page)
+  if (await canvas.isVisible()) {
+    const sheetClose = page.getByRole('button', { name: /Back to detail|العودة إلى التفاصيل/ })
+    if (await sheetClose.isVisible()) await sheetClose.click()
+    return
+  }
+  const card = page.locator('.queue-card').first()
+  if (await card.isVisible()) await card.click()
+  await expect(canvas).toBeVisible()
 }
 
 async function readDownload(download: Download): Promise<string> {
@@ -205,7 +214,7 @@ for (const width of [1440, 390] as const) {
       if (await feeRow.isVisible()) await feeRow.click()
       else await openRecord(page, /JV-PDC-45000-FEE/)
       await decision(page)
-      await expect(page.locator('.inspector')).toContainText('Bank Charges')
+      await expect(page.locator('.inspector')).toContainText('Bank & Return Fees')
       await expect(page.locator('.inspector')).toContainText('Bank Account')
       await openRail(page, 'AP/AR Aging')
       await evidence(page)

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
 import { formatChartTick, formatDubaiLong, formatDubaiShort } from '../../config/demoClock'
-import { dailyPresentSeries } from '../../db/metrics'
+import { dailyPresentSeries, type ReviewDeckEntry } from '../../db/metrics'
 import type { SeedSnapshot } from '../../db/schema'
 import { formatAedCompact } from '../../engines/money'
 import { StatusPill } from '../../shell/StatusPill'
 import { Kpi } from '../../shell/Kpi'
-import { formatCount, routeArrow } from '../../shell/format'
+import { formatCount } from '../../shell/format'
 import { download } from '../../shell/download'
 import { t } from '../../shell/i18n'
 import { useMobileLayout } from '../../shell/useMobileLayout'
@@ -18,22 +18,25 @@ export function OverviewPage(props: {
   snap: SeedSnapshot
   deck: number
   setDeck: (n: number) => void
-  pending: SeedSnapshot['transfers']
+  deckItems: ReviewDeckEntry[]
   pendingCount: number
   vault: { count: number; amountFils: number }
   expiring: number
   ready: number
   active: number
   locale: 'en' | 'ar'
-  onReview: () => void
+  onReview: (entry?: ReviewDeckEntry) => void
   onApprove: (id: string) => Promise<void>
-  onReject: () => void
-  onOpen?: (id: string) => void
+  onReject: (entry?: ReviewDeckEntry) => void
+  onOpen: (entry: ReviewDeckEntry) => void
+  onOpenDsr: () => void
+  onOpenTasks: (filter: string) => void
 }) {
   const mobile = useMobileLayout()
   const locale = props.locale
-  const item = props.pending[props.deck % Math.max(props.pending.length, 1)]
-  const emp = props.snap.employees.find((e) => e.id === item?.employee_id)
+  const count = Math.max(props.deckItems.length, 1)
+  const index = ((props.deck % count) + count) % count
+  const item = props.deckItems[index]
   const series = useMemo(() => dailyPresentSeries(props.snap, 30), [props.snap])
   const [hover, setHover] = useState(series.length - 2)
   const beds = props.snap.camps.reduce((s, c) => s + c.capacity_beds, 0)
@@ -43,7 +46,7 @@ export function OverviewPage(props: {
   const sitesSeries = [12, 12, 11, 12, 12, 12, 12, 11, 12, 12]
   const wpsSeries = [97.2, 97.8, 98.1, 98.6, 99.0, 99.2, 99.4, 99.6]
   const vaultSeries = props.snap.pdcs
-    .filter((p) => p.state === 'Held' || p.state === 'Deposited')
+    .filter((p) => !p.security && (p.state === 'Held' || p.state === 'Deposited'))
     .map((p) => p.amount_fils)
     .sort((a, b) => a - b)
   const smoothVault = vaultSeries.length > 2
@@ -54,22 +57,28 @@ export function OverviewPage(props: {
     })
     : [props.vault.amountFils * 0.92, props.vault.amountFils * 0.96, props.vault.amountFils]
 
+  const pendingTasksCount = props.snap.tasks.filter((task) => task.status === 'Pending / Blocked').length
+  const finishedTasksCount = props.snap.tasks.filter((task) => task.status === 'Finished').length
+  const openPrCount = props.snap.purchaseRequisitions.filter((pr) => pr.status === 'Requested').length
+
   if (mobile) {
     return (
       <MobileOverview
         snap={props.snap}
         deck={props.deck}
         setDeck={props.setDeck}
-        pending={props.pending}
+        deckItems={props.deckItems}
         pendingCount={props.pendingCount}
         vault={props.vault}
         ready={props.ready}
         locale={props.locale}
-        onReview={props.onReview}
-        onOpen={props.onOpen ?? (() => props.onReview())}
+        onReview={() => props.onReview(item)}
+        onOpen={props.onOpen}
       />
     )
   }
+
+  const tooltipLeftPct = Math.min(86, Math.max(14, ((hover + 0.5) / series.length) * 100))
 
   return (
     <main className="page">
@@ -78,9 +87,10 @@ export function OverviewPage(props: {
           <p className="eyebrow">{locale === 'ar' ? 'الخميس، 31 ديسمبر 2026' : formatDubaiLong()} · {t(locale, 'Dubai')}</p>
           <h1>{t(locale, 'Workforce overview')}</h1>
         </div>
+        <button className="cta-dark" onClick={() => props.onReview(item)}>{t(locale, 'Review queue ↗')}</button>
       </div>
       <section className="bento">
-        <article className="card hero-soft">
+        <article className="hero hero-grid">
           <div className="hero-top">
             <div className="hero-copy">
               <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -91,9 +101,10 @@ export function OverviewPage(props: {
               <div className="hero-sub"><bdi dir="ltr">{formatCount(props.snap.attendancePresentToday)}</bdi> {t(locale, 'present today')} · <bdi dir="ltr">{formatCount(props.snap.employees.length)}</bdi> {t(locale, 'headcount')}</div>
             </div>
             <div className="hero-tools">
-              <button className="period-pill">{t(locale, 'Last 30 days ▾')}</button>
+              <button type="button" className="period-pill">{t(locale, 'Last 30 days ▾')}</button>
               <button
-                className="circle-btn circle-btn-soft"
+                type="button"
+                className="circle-btn"
                 aria-label="Export attendance"
                 onClick={() => {
                   const csv = ['date,present', ...series.map((point) => `${point.date},${point.present}`)].join('\n')
@@ -111,9 +122,9 @@ export function OverviewPage(props: {
               <span><bdi dir="ltr">{formatCount(Y_MIN)}</bdi></span>
             </div>
             <div className="bars" role="img" aria-label={t(locale, '30 day attendance')}>
-              <span className="headcount-line" style={{ bottom: `${((2500 - Y_MIN) / (Y_MAX - Y_MIN)) * 100}%` }}><bdi dir="ltr">2,500</bdi></span>
+              <span className="headcount-line" style={{ bottom: `${((2500 - Y_MIN) / (Y_MAX - Y_MIN)) * 100}%` }} />
               {series.map((point, i) => {
-                const height = Math.max(8, Math.round(((point.present - Y_MIN) / (Y_MAX - Y_MIN)) * 100))
+                const height = Math.max(10, Math.round(((point.present - Y_MIN) / (Y_MAX - Y_MIN)) * 100))
                 return (
                   <button
                     key={point.date}
@@ -126,51 +137,60 @@ export function OverviewPage(props: {
                   />
                 )
               })}
+              <div className="tooltip" style={{ left: `${tooltipLeftPct}%` }}>
+                <strong><bdi dir="ltr">{formatCount(selected.present)}</bdi> {t(locale, 'present')}</strong>
+                <bdi dir={locale === 'ar' ? 'rtl' : 'ltr'}>{formatDubaiShort(selected.date, locale)}</bdi>
+              </div>
             </div>
             <div className="chart-ticks">
               {[0, 9, 19, 29].map((i) => <span key={series[i]!.date}><bdi dir={locale === 'ar' ? 'rtl' : 'ltr'}>{formatChartTick(series[i]!.date, locale)}</bdi></span>)}
             </div>
           </div>
-          <div className="tooltip"><bdi dir="ltr">{formatCount(selected.present)}</bdi> {t(locale, 'present')}<br /><bdi dir={locale === 'ar' ? 'rtl' : 'ltr'}>{formatDubaiShort(selected.date, locale)}</bdi></div>
         </article>
-        <article className="hero hero-grid">
+        <article className="hero hero-grid hero-deck">
           <div className="hero-top">
             <div>
               <div className="micro">{t(locale, 'PENDING APPROVALS')}</div>
-              <div className="hero-num" data-testid="pending-count"><bdi dir="ltr">{props.pendingCount}</bdi> <span style={{ fontSize: 22, fontWeight: 400 }}>{t(locale, 'pending')}</span></div>
+              <div className="hero-num" data-testid="pending-count"><bdi dir="ltr">{props.pendingCount}</bdi> <span style={{ fontSize: 20, fontWeight: 400 }}>{t(locale, 'pending')}</span></div>
             </div>
-            <button className="cta-dark" onClick={props.onReview}>{t(locale, 'Review queue ↗')}</button>
+            <button type="button" className="period-pill" onClick={() => props.onReview(item)}>{t(locale, 'Open')} ↗</button>
           </div>
           <div className="deck">
             <div className="deck-back" />
             <div className="deck-mid" />
             <div className="deck-front">
               <div className="card-top">
-                <strong>{t(locale, 'Camp Transfer')} · <bdi dir="ltr">{item?.employee_id}</bdi></strong>
+                <strong><bdi dir="ltr">{item?.title ?? t(locale, 'Camp Transfer')}</bdi></strong>
+                <StatusPill status={t(locale, 'Review')} />
               </div>
               <div className="deck-route">
-                <span>Al Muhaisnah Camp A</span>
-                <span aria-hidden="true">{routeArrow(locale)}</span>
-                <span>Al Quoz Camp B</span>
+                <span>{item?.subtitle ?? 'Al Muhaisnah Camp A → Al Quoz Camp B'}</span>
               </div>
-              <div className="deck-meta">{emp?.name_en} · {emp?.trade}</div>
-              <div className="muted">Room 14B {routeArrow(locale)} Bed 3A · Site: Downtown</div>
+              <div className="deck-meta">{item?.detail ?? ''}</div>
               <div className="deck-actions">
-                <button className="cta" disabled={!item || item.status !== 'Pending'} onClick={() => item && void props.onApprove(item.id)}>{t(locale, 'Approve')}</button>
-                <button className="secondary" onClick={props.onReject}>{t(locale, 'Reject')}</button>
-                <button className="secondary" onClick={props.onReview}>{t(locale, 'Open')}</button>
+                <button
+                  type="button"
+                  className="cta"
+                  disabled={!item?.canQuickApprove}
+                  onClick={() => item?.canQuickApprove && void props.onApprove(item.targetId)}
+                >{t(locale, 'Approve')}</button>
+                <button type="button" className="secondary" onClick={() => props.onReject(item)}>{t(locale, 'Reject')}</button>
+                <button type="button" className="secondary" onClick={() => item && props.onOpen(item)}>{t(locale, 'Open')}</button>
               </div>
               <div className="pager">
-                <button aria-label={t(locale, 'Previous approval')} onClick={() => props.setDeck(Math.max(0, props.deck - 1))}>‹</button>
-                <bdi dir="ltr">{Math.min(props.deck + 1, Math.max(props.pendingCount, 1))} of {props.pendingCount}</bdi>
-                <button aria-label={t(locale, 'Next approval')} onClick={() => props.setDeck(props.deck + 1)}>›</button>
+                <button type="button" aria-label={t(locale, 'Previous approval')} onClick={() => props.setDeck(Math.max(0, index - 1))}>‹</button>
+                <bdi dir="ltr">{Math.min(index + 1, Math.max(props.pendingCount, 1))} of {props.pendingCount}</bdi>
+                <button type="button" aria-label={t(locale, 'Next approval')} onClick={() => props.setDeck((index + 1) % count)}>›</button>
               </div>
             </div>
           </div>
         </article>
         <article className="card">
-          <div className="page-head"><h2>{t(locale, 'Recent activity')}</h2><span>{t(locale, 'View all →')}</span></div>
-          {props.snap.activity.map((row) => {
+          <div className="page-head" style={{ marginBottom: 8 }}>
+            <h2>{t(locale, 'Recent activity')}</h2>
+            <button type="button" className="chip" onClick={props.onOpenDsr}>{t(locale, 'Daily Site Report')} ↗</button>
+          </div>
+          {props.snap.activity.slice(0, 5).map((row) => {
             const amountAt = row.summary.lastIndexOf(' · AED ')
             const description = amountAt >= 0 ? row.summary.slice(0, amountAt) : row.summary
             const amount = amountAt >= 0 ? row.summary.slice(amountAt + 3) : ''
@@ -184,6 +204,20 @@ export function OverviewPage(props: {
               </div>
             )
           })}
+          <div className="overview-digest">
+            <span className="muted">Site Ops Rollup · {props.snap.dsrReports.length} DSRs filed today</span>
+            <div className="digest-pills">
+              <button type="button" className="chip" onClick={() => props.onOpenTasks('Pending / Blocked')}>
+                <bdi dir="ltr">{pendingTasksCount}</bdi> {t(locale, 'Major Pending / Blockers')}
+              </button>
+              <button type="button" className="chip" onClick={() => props.onOpenTasks('Finished')}>
+                <bdi dir="ltr">{finishedTasksCount}</bdi> {t(locale, 'Finished / Signed Off')}
+              </button>
+              <button type="button" className="chip" onClick={() => props.onReview({ id: 'PR', kind: 'pdc', title: '', subtitle: '', detail: '', routeTab: 'Finance', routeRail: 'Purchase Requisitions', targetId: 'PR-1001', initials: 'PR', timestamp: '', canQuickApprove: false })}>
+                <bdi dir="ltr">{openPrCount}</bdi> {t(locale, 'Purchase Requisitions')}
+              </button>
+            </div>
+          </div>
         </article>
         <div className="kpi-grid">
           <Kpi icon="camp" label={t(locale, 'Camp Capacity')} value={`${beds ? ((occupied / beds) * 100).toFixed(1) : '0'}%`} sub={t(locale, 'Occupied beds / camp beds')} series={occupancySeries} />

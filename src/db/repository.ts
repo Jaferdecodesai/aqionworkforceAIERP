@@ -1,7 +1,8 @@
 import type { Role } from '../rbac/can'
 import type {
-  Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord,
-  PayrollLine, PayrollRun, SeedSnapshot, Settings, Timesheet, Transfer,
+  DailySiteReportRecord, DailyTask, Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry,
+  PdcRecord, PayrollLine, PayrollRun, PurchaseRequisition, PurchaseStatus, SeedSnapshot, Settings,
+  SiteMusterRecord, TaskStatus, Timesheet, Transfer,
 } from './schema'
 import type { PdcState } from '../engines/pdcAccounting'
 
@@ -30,6 +31,12 @@ export interface IAqionWorkforceRepo {
   submitEss(actor: Actor, request: EssRequest): Promise<EssRequest>
   decideEss(actor: Actor, requestId: string, decision: 'Approved' | 'Rejected'): Promise<EssRequest>
   addTimesheet(actor: Actor, sheet: Timesheet): Promise<Timesheet>
+  submitDsr(actor: Actor, input: Omit<DailySiteReportRecord, 'id' | 'tenant_id' | 'submitted_at_gst'> & { createPurchase?: boolean }): Promise<DailySiteReportRecord>
+  confirmSiteMuster(actor: Actor, input: { siteId: string; date: string; halfDay: number; otHours: number }): Promise<SiteMusterRecord>
+  reassignWorkerSite(actor: Actor, employeeId: string, toSiteId: string): Promise<Employee>
+  updateTaskStatus(actor: Actor, taskId: string, status: TaskStatus, escalate?: boolean): Promise<DailyTask>
+  createPurchaseRequisition(actor: Actor, input: Omit<PurchaseRequisition, 'id' | 'tenant_id' | 'status' | 'requested_by' | 'requested_at'>): Promise<PurchaseRequisition>
+  transitionPurchaseRequisition(actor: Actor, id: string, to: PurchaseStatus, postApCommitment?: boolean): Promise<PurchaseRequisition>
   clearPayrollExceptions(actor: Actor): Promise<void>
   getPayrollLines(actor: Actor): Promise<PayrollLine[]>
   lockTimeCards(actor: Actor): Promise<void>

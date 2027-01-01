@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 export function Kpi({ label, value, sub, icon, series }: { label: string; value: ReactNode; sub: ReactNode; icon: string; series?: number[] }) {
+  const uid = useId().replace(/:/g, '')
   const points = series && series.length > 1 ? sparkPath(series) : null
   return (
     <article className="card kpi">
@@ -11,8 +12,18 @@ export function Kpi({ label, value, sub, icon, series }: { label: string; value:
       </div>
       {points && (
         <svg className="spark" viewBox="0 0 120 36" aria-hidden="true">
-          <path d={points.d} fill="none" stroke="currentColor" strokeWidth="2" />
-          <circle cx={points.x} cy={points.y} r="3" fill="currentColor" />
+          <defs>
+            <filter id={`glow-${uid}`} x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="2.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <path d={points.d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+          <circle cx={points.x} cy={points.y} r="6" fill="currentColor" fillOpacity="0.22" />
+          <circle cx={points.x} cy={points.y} r="3" fill="currentColor" filter={`url(#glow-${uid})`} />
         </svg>
       )}
     </article>
@@ -24,7 +35,7 @@ function sparkPath(series: number[]): { d: string; x: number; y: number } {
   const max = Math.max(...series)
   const span = Math.max(1, max - min)
   const coords = series.map((value, i) => {
-    const x = 2 + (i * 116) / (series.length - 1)
+    const x = 4 + (i * 108) / (series.length - 1)
     const y = 30 - ((value - min) / span) * 24
     return { x, y }
   })

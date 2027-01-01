@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { DEMO_TODAY } from './config/demoClock'
 import { createIndexedDbRepo } from './db/indexedDbAdapter'
-import { activeWorkforce, expiringWithin, pdcVault, pendingApprovals, wpsReadyCount } from './db/metrics'
+import { activeWorkforce, buildReviewDeck, expiringWithin, pdcVault, pendingApprovals, wpsReadyCount } from './db/metrics'
 import type { Actor } from './db/repository'
 import type { SeedSnapshot } from './db/schema'
 import { can, type Role } from './rbac/can'
@@ -46,6 +46,17 @@ function parseRoute(): { tab: Tab | 'ESS' | 'Kiosk'; sub: string; id: string } {
   return { tab: map[head ?? ''] ?? 'Overview', sub: sub ?? '', id: id ?? '' }
 }
 
+function routeSubToRail(tab: Tab | 'ESS' | 'Kiosk', sub: string): string {
+  const byTab: Partial<Record<Tab, Record<string, string>>> = {
+    Workforce: { directory: 'Directory', expiries: 'Doc Expiries', missing: 'Missing Docs', exit: 'Exit & Clearance', settlement: 'Final Settlement', rejoin: 'Re-Join' },
+    Camps: { allocation: 'Camp & Bed Allocation', headcount: 'Headcount Reports', sites: 'Site Manpower Quotas', tasks: 'Daily Work & Tasks', transfers: 'Transfers Queue' },
+    Attendance: { muster: 'Daily Muster Roll', dsr: 'Daily Site Report', ess: 'ESS Requests Queue' },
+    Payroll: { cards: 'Salary Time Cards', sif: 'WPS .SIF Generator' },
+    Finance: { requisitions: 'Purchase Requisitions', coa: 'Chart of Accounts', journals: 'Journal Entries', pdc: 'PDC Register', statements: 'Financial Statements' },
+  }
+  return (tab !== 'ESS' && tab !== 'Kiosk' ? byTab[tab]?.[sub] : undefined) ?? ''
+}
+
 function go(path: string) {
   window.history.pushState({}, '', path)
   window.dispatchEvent(new PopStateEvent('popstate'))
@@ -67,7 +78,10 @@ export function App() {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<{ id: string; label: string; route: string }[]>([])
   const [deck, setDeck] = useState(0)
-  const [rail, setRail] = useState('')
+  const [rail, setRail] = useState(() => {
+    const initial = parseRoute()
+    return routeSubToRail(initial.tab, initial.sub)
+  })
   const [selected, setSelected] = useState(() => parseRoute().id)
   const [filter, setFilter] = useState('All')
   const [expanded, setExpanded] = useState(false)
@@ -82,7 +96,12 @@ export function App() {
   }
 
   useEffect(() => {
-    const onPop = () => { const next = parseRoute(); setRoute(next); if (next.id) setSelected(next.id) }
+    const onPop = () => {
+      const next = parseRoute()
+      setRoute(next)
+      setRail(routeSubToRail(next.tab, next.sub))
+      setSelected(next.id || '')
+    }
     window.addEventListener('popstate', onPop)
     repo.bootstrap().then((result) => {
       setHydratedMs(result.hydratedMs)
@@ -148,10 +167,10 @@ export function App() {
 
   useEffect(() => {
     if (!searchOpen) return
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       repo.search(query).then(setHits)
     }, 0)
-    return () => window.clearTimeout(t)
+    return () => window.clearTimeout(timer)
   }, [query, searchOpen, repo])
 
   function openTab(tab: Tab) {
@@ -173,7 +192,7 @@ export function App() {
   }
   if (route.tab === 'Kiosk') return <Kiosk workerFallback={repo.workerFallback} />
 
-  const pendingTransfers = snap.transfers.filter((t) => t.status === 'Pending')
+  const deckItems = buildReviewDeck(snap)
   const pendingCount = pendingApprovals(snap)
   const vault = pdcVault(snap.pdcs)
   const expiring = expiringWithin(snap.documents, 30)
@@ -200,28 +219,45 @@ export function App() {
           snap={snap}
           deck={deck}
           setDeck={setDeck}
-          pending={pendingTransfers}
+          deckItems={deckItems}
           pendingCount={pendingCount}
           vault={vault}
           expiring={expiring.length}
           ready={wpsReadyCount(snap.employees)}
           active={activeWorkforce(snap.employees)}
           locale={locale}
-          onReview={() => {
-            const top = pendingTransfers[deck % Math.max(pendingTransfers.length, 1)]
-            go('/camps')
-            setRail('Transfers Queue')
-            setSelected(top?.id ?? '')
+          onReview={(entry) => {
+            const target = entry ?? deckItems[0]
+            go(`/${(target?.routeTab ?? 'Camps').toLowerCase()}`)
+            setRail(target?.routeRail ?? 'Transfers Queue')
+            setSelected(target?.targetId ?? '')
             setFilter('All')
           }}
-          onOpen={(id) => {
-            go('/camps')
-            setRail('Transfers Queue')
-            setSelected(id)
+          onOpen={(entry) => {
+            go(`/${entry.routeTab.toLowerCase()}`)
+            setRail(entry.routeRail)
+            setSelected(entry.targetId)
             setFilter('All')
           }}
           onApprove={async (id) => { await repo.approveTransfer(actor, id); await refresh() }}
-          onReject={() => openTab('Camps')}
+          onReject={(entry) => {
+            go(`/${(entry?.routeTab ?? 'Camps').toLowerCase()}`)
+            setRail(entry?.routeRail ?? 'Transfers Queue')
+            setSelected(entry?.targetId ?? '')
+            setFilter('All')
+          }}
+          onOpenDsr={() => {
+            go('/attendance')
+            setRail('Daily Site Report')
+            setSelected('')
+            setFilter('All')
+          }}
+          onOpenTasks={(taskFilter) => {
+            go('/camps')
+            setRail('Daily Work & Tasks')
+            setSelected('')
+            setFilter(taskFilter === 'Pending / Blocked' ? 'Review' : 'Verified')
+          }}
         />
       )}
 

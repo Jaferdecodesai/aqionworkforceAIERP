@@ -18,6 +18,7 @@ export function approvedOtHours(timesheets: Timesheet[], ess: EssRequest[], empl
   return { day, night, rest }
 }
 
+/** Single-pass O(E + T + L) builder for 2,500-worker payroll calculation. */
 export function toPayrollInputs(
   employees: Employee[],
   timesheets: Timesheet[],
@@ -25,36 +26,65 @@ export function toPayrollInputs(
   loans: Loan[],
   opts?: { forceAdvance?: Record<string, number>; forceIban?: Record<string, string> },
 ): PayrollEmployeeInput[] {
-  return employees
-    .filter((e) => e.status !== 'Pending')
-    .map((e) => {
-      const ot = approvedOtHours(timesheets, ess, e.id)
-      const loan = loans.find((l) => l.employee_id === e.id && l.status === 'Open')
-      const unpaidLeaveDays = timesheets.filter((t) => t.employee_id === e.id && t.status === 'Unpaid' && t.work_date >= DEMO_PAY_START && t.work_date <= DEMO_PAY_END).length
-      return {
-        employeeId: e.id,
-        basicFils: e.basic_fils,
-        transportFils: e.transport_fils,
-        foodFils: e.food_fils,
-        housingFils: e.housing_fils,
-        unpaidLeaveDays,
-        dayOtHours: ot.day,
-        nightOtHours: ot.night,
-        restOtHours: ot.rest,
-        advanceDeductionFils: opts?.forceAdvance?.[e.id] ?? (loan ? loan.emi_fils : 0),
-        nationality: e.nationality,
-        mohrePersonId: e.mohre_person_id,
-        routingCode: e.routing_code,
-        iban: opts?.forceIban?.[e.id] ?? e.iban,
-        establishmentId: e.establishment_id,
-        bankCode: e.bank_code,
-      }
+  void ess
+  const otByEmp = new Map<string, { day: number; night: number; rest: number }>()
+  const unpaidByEmp = new Map<string, number>()
+  for (const ts of timesheets) {
+    if (ts.work_date < DEMO_PAY_START || ts.work_date > DEMO_PAY_END) continue
+    if (ts.status === 'Unpaid') {
+      unpaidByEmp.set(ts.employee_id, (unpaidByEmp.get(ts.employee_id) ?? 0) + 1)
+    }
+    if (ts.approved && (ts.ot_day_hrs || ts.ot_night_hrs || ts.ot_rest_hrs)) {
+      const acc = otByEmp.get(ts.employee_id) ?? { day: 0, night: 0, rest: 0 }
+      acc.day += ts.ot_day_hrs
+      acc.night += ts.ot_night_hrs
+      acc.rest += ts.ot_rest_hrs
+      otByEmp.set(ts.employee_id, acc)
+    }
+  }
+
+  const loanByEmp = new Map<string, number>()
+  for (const loan of loans) {
+    if (loan.status === 'Open' && !loanByEmp.has(loan.employee_id)) {
+      loanByEmp.set(loan.employee_id, loan.emi_fils)
+    }
+  }
+
+  const inputs: PayrollEmployeeInput[] = []
+  for (const e of employees) {
+    if (e.status === 'Pending') continue
+    const ot = otByEmp.get(e.id) ?? { day: 0, night: 0, rest: 0 }
+    inputs.push({
+      employeeId: e.id,
+      basicFils: e.basic_fils,
+      transportFils: e.transport_fils,
+      foodFils: e.food_fils,
+      housingFils: e.housing_fils,
+      unpaidLeaveDays: unpaidByEmp.get(e.id) ?? 0,
+      dayOtHours: ot.day,
+      nightOtHours: ot.night,
+      restOtHours: ot.rest,
+      advanceDeductionFils: opts?.forceAdvance?.[e.id] ?? loanByEmp.get(e.id) ?? 0,
+      nationality: e.nationality,
+      mohrePersonId: e.mohre_person_id,
+      routingCode: e.routing_code,
+      iban: opts?.forceIban?.[e.id] ?? e.iban,
+      establishmentId: e.establishment_id,
+      bankCode: e.bank_code,
     })
+  }
+  return inputs
 }
 
-export function toSifLines(employees: Employee[], lines: { employeeId: string; proratedFixedFils: number; variableFils: number; netPayFils: number; otTotalFils: number }[]): SifEmployeeLine[] {
+/** O(N) SIF mapper using Map index by employee ID. */
+export function toSifLines(
+  employees: Employee[],
+  lines: { employeeId: string; proratedFixedFils: number; variableFils: number; netPayFils: number; otTotalFils: number }[],
+): SifEmployeeLine[] {
+  const empById = new Map<string, Employee>()
+  for (const emp of employees) empById.set(emp.id, emp)
   return lines.map((line) => {
-    const emp = employees.find((e) => e.id === line.employeeId)!
+    const emp = empById.get(line.employeeId)!
     return {
       mohrePersonId: emp.mohre_person_id,
       routingCode: emp.routing_code,
@@ -69,8 +99,12 @@ export function toSifLines(employees: Employee[], lines: { employeeId: string; p
       conveyanceFils: emp.transport_fils,
       overtimeFils: line.otTotalFils,
       establishmentId: emp.establishment_id,
-      bankCode: emp.bank_code,
+      bankCode: eOrBank(emp.bank_code),
       netPayFils: line.netPayFils,
     }
   })
+}
+
+function eOrBank(code: string): string {
+  return code || 'ENBD'
 }

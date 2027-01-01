@@ -15,7 +15,7 @@ for (const width of [320, 375, 390]) {
     await page.goto(`${base}/workforce`)
     await expect(page.locator('.sandbox')).toBeVisible({ timeout: 20000 })
     await expect(page.locator('.kpi-band')).toBeHidden()
-    await expect(page.locator('select.mobile-rail-select')).toBeVisible()
+    await expect(page.locator('.mobile-subview-bar')).toBeVisible()
     await expect(page.getByRole('button', { name: /^(Queue|Evidence|Decision|القائمة|التفاصيل|القرار)$/ })).toHaveCount(0)
     const card = page.locator('.queue-card').first()
     await expect(card).toBeVisible()

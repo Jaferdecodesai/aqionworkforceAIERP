@@ -1,4 +1,4 @@
-import { DEMO_NOW_ISO, DEMO_TODAY, TENANT_ID, TRANSFER_REQUEST_GST, addDays, daysBetween, receiptAfterRequest } from '../config/demoClock'
+import { DEMO_NOW_ISO, DEMO_PAY_END, DEMO_PAY_START, DEMO_TODAY, TENANT_ID, TRANSFER_REQUEST_GST, addDays, daysBetween, receiptAfterRequest } from '../config/demoClock'
 import { assertBalanced, trialBalance } from '../engines/accounting'
 import { computeGratuity } from '../engines/uaeGratuity'
 import { breachesRollingCap, rangesOverlap } from '../engines/uaeOvertime'
@@ -16,8 +16,8 @@ import type { SifFile } from '../engines/wpsSifGenerator'
 import { DEFAULT_WPS_GATE } from '../config/wpsGateConfig'
 import type { Actor, IAqionWorkforceRepo } from './repository'
 import type {
-  AuditEntry, Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord,
-  PayrollLine, PayrollRun, SeedSnapshot, Settings, Timesheet, Transfer,
+  AuditEntry, DailySiteReportRecord, DailyTask, Employee, EmployeeDocument, EssRequest, ExitCase, JournalEntry, PdcRecord,
+  PayrollLine, PayrollRun, PurchaseRequisition, PurchaseStatus, SeedSnapshot, Settings, SiteMusterRecord, TaskStatus, Timesheet, Transfer,
 } from './schema'
 import { SEED_VERSION } from './schema'
 
@@ -69,6 +69,9 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       reseeded = true
     }
     this.snapshot.roleRevisions ??= []
+    this.snapshot.dsrReports ??= []
+    this.snapshot.musterRecords ??= []
+    this.snapshot.purchaseRequisitions ??= []
     const payrollHydrated = this.hydrateDemoPayroll()
     this.index = buildSearchIndex(this.snapshot)
     this.purgeExpiredPings()
@@ -250,7 +253,6 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     const sameDay = this.require().timesheets.filter((t) => t.employee_id === sheet.employee_id && t.work_date === sheet.work_date)
     const dayOt = [...sameDay, sheet].reduce((sum, row) => sum + row.ot_day_hrs + row.ot_night_hrs + row.ot_rest_hrs, 0)
     if (dayOt > this.require().settings.ot_daily_cap_hours) {
-      // Soft cap: the UNVERIFIED daily limit warns and still accepts a supervisor-approved entry.
       sheet.status = 'Review'
     }
     const range = this.sheetRange(sheet)
@@ -282,6 +284,199 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     return clone(sheet)
   }
 
+  async submitDsr(
+    actor: Actor,
+    input: Omit<DailySiteReportRecord, 'id' | 'tenant_id' | 'submitted_at_gst'> & { createPurchase?: boolean },
+  ): Promise<DailySiteReportRecord> {
+    this.guard(actor, 'attendance.write')
+    this.assertSiteScope(actor, input.site_id)
+    const snap = this.require()
+    const site = snap.sites.find((s) => s.id === input.site_id)
+    if (!site) throw new Error('Worksite not found')
+    const id = `DSR-${input.date.replace(/-/g, '')}-${String(snap.dsrReports.length + 1).padStart(2, '0')}`
+    const record: DailySiteReportRecord = {
+      tenant_id: TENANT_ID,
+      id,
+      date: input.date,
+      site_id: input.site_id,
+      supervisor_name: input.supervisor_name || actor.userId,
+      present_count: input.present_count,
+      absent_count: input.absent_count,
+      half_day_count: input.half_day_count,
+      ot_hours: input.ot_hours,
+      work_completed: input.work_completed,
+      pending_blockers: input.pending_blockers,
+      materials_required: input.materials_required,
+      remarks: input.remarks,
+      submitted_at_gst: DEMO_NOW_ISO,
+    }
+    snap.dsrReports.unshift(record)
+    snap.activity.unshift({
+      tenant_id: TENANT_ID,
+      id: `ACT-DSR-${snap.activity.length + 1}`,
+      actor: `${record.supervisor_name} · ${site.name}`,
+      summary: `DSR Filed: ${record.present_count} Present · ${record.ot_hours}h OT`,
+      status: record.pending_blockers.trim() ? 'Review' : 'Verified',
+      at: '10:31 GST',
+      route: `/attendance/dsr/${record.id}`,
+    })
+    if (input.createPurchase && input.materials_required.trim()) {
+      snap.purchaseRequisitions.unshift({
+        tenant_id: TENANT_ID,
+        id: `PR-${1001 + snap.purchaseRequisitions.length}`,
+        site_id: input.site_id,
+        item: input.materials_required.trim(),
+        category: 'Site Material (DSR)',
+        quantity: '1 Lot',
+        urgency: 'Urgent',
+        estimated_cost_fils: 850_000,
+        status: 'Requested',
+        requested_by: record.supervisor_name,
+        requested_at: DEMO_NOW_ISO,
+        dsr_id: record.id,
+      })
+    }
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'dsr.submit', entity: record.id, detail: site.name })
+    await this.commit()
+    return clone(record)
+  }
+
+  async confirmSiteMuster(actor: Actor, input: { siteId: string; date: string; halfDay: number; otHours: number }): Promise<SiteMusterRecord> {
+    this.guard(actor, 'attendance.write')
+    this.assertSiteScope(actor, input.siteId)
+    const snap = this.require()
+    const site = snap.sites.find((s) => s.id === input.siteId)
+    if (!site) throw new Error('Worksite not found')
+    const existingIdx = snap.musterRecords.findIndex((m) => m.site_id === input.siteId && m.date === input.date)
+    const record: SiteMusterRecord = {
+      tenant_id: TENANT_ID,
+      site_id: input.siteId,
+      date: input.date,
+      half_day: input.halfDay,
+      ot_hours: input.otHours,
+      confirmed: true,
+      confirmed_by: actor.userId,
+      confirmed_at_gst: DEMO_NOW_ISO,
+    }
+    if (existingIdx >= 0) snap.musterRecords[existingIdx] = record
+    else snap.musterRecords.push(record)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'muster.confirm', entity: input.siteId, detail: `${input.date} · OT ${input.otHours}h` })
+    await this.commit()
+    return clone(record)
+  }
+
+  async reassignWorkerSite(actor: Actor, employeeId: string, toSiteId: string): Promise<Employee> {
+    if (!can(actor.role, 'camps.write') && !can(actor.role, 'workforce.write')) {
+      throw new Error(`Role ${actor.role} cannot reassign worker sites`)
+    }
+    const snap = this.require()
+    const emp = snap.employees.find((e) => e.id === employeeId)
+    if (!emp) throw new Error('Employee not found')
+    const site = snap.sites.find((s) => s.id === toSiteId)
+    if (!site) throw new Error('Destination site not found')
+    const fromSiteId = emp.site_id ?? 'Unassigned'
+    if (actor.role === 'Site Manager' && emp.site_id) this.assertSiteScope(actor, emp.site_id)
+    emp.site_id = toSiteId
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'site.reassign', entity: employeeId, detail: `${fromSiteId} -> ${toSiteId}` })
+    await this.commit()
+    return clone(emp)
+  }
+
+  async updateTaskStatus(actor: Actor, taskId: string, status: TaskStatus, escalate = false): Promise<DailyTask> {
+    if (!can(actor.role, 'camps.write') && !can(actor.role, 'attendance.write')) {
+      throw new Error(`Role ${actor.role} cannot update task status`)
+    }
+    const snap = this.require()
+    const task = snap.tasks.find((t) => t.id === taskId)
+    if (!task) throw new Error('Task not found')
+    this.assertSiteScope(actor, task.site_id)
+    task.status = status
+    if (status === 'Finished') {
+      task.progress_pct = 100
+      task.completed_at_gst = DEMO_NOW_ISO
+      task.escalated = false
+    } else if (status === 'Pending / Blocked') {
+      if (escalate) task.escalated = true
+      task.completed_at_gst = undefined
+    } else {
+      task.completed_at_gst = undefined
+    }
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: escalate ? 'task.escalate' : 'task.status', entity: task.task_code, detail: status })
+    await this.commit()
+    return clone(task)
+  }
+
+  async createPurchaseRequisition(
+    actor: Actor,
+    input: Omit<PurchaseRequisition, 'id' | 'tenant_id' | 'status' | 'requested_by' | 'requested_at'>,
+  ): Promise<PurchaseRequisition> {
+    if (!can(actor.role, 'finance.write') && !can(actor.role, 'camps.write') && !can(actor.role, 'attendance.write')) {
+      throw new Error(`Role ${actor.role} cannot create purchase requisition`)
+    }
+    if (!Number.isInteger(input.estimated_cost_fils) || input.estimated_cost_fils <= 0) {
+      throw new Error('Estimated cost must be positive integer fils')
+    }
+    const snap = this.require()
+    const pr: PurchaseRequisition = {
+      tenant_id: TENANT_ID,
+      id: `PR-${1001 + snap.purchaseRequisitions.length}`,
+      site_id: input.site_id,
+      item: input.item,
+      category: input.category,
+      quantity: input.quantity,
+      urgency: input.urgency,
+      estimated_cost_fils: input.estimated_cost_fils,
+      status: 'Requested',
+      requested_by: actor.userId,
+      requested_at: DEMO_NOW_ISO,
+      dsr_id: input.dsr_id,
+    }
+    snap.purchaseRequisitions.unshift(pr)
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'purchase.create', entity: pr.id, detail: pr.item })
+    await this.commit()
+    return clone(pr)
+  }
+
+  async transitionPurchaseRequisition(actor: Actor, id: string, to: PurchaseStatus, postApCommitment = false): Promise<PurchaseRequisition> {
+    if (!can(actor.role, 'finance.write') && !can(actor.role, 'camps.write')) {
+      throw new Error(`Role ${actor.role} cannot transition purchase requisitions`)
+    }
+    const snap = this.require()
+    const pr = snap.purchaseRequisitions.find((p) => p.id === id)
+    if (!pr) throw new Error('Purchase requisition not found')
+    const allowed: Record<PurchaseStatus, PurchaseStatus[]> = {
+      Requested: ['Approved'],
+      Approved: ['Ordered'],
+      Ordered: ['Delivered'],
+      Delivered: [],
+    }
+    if (!allowed[pr.status].includes(to)) {
+      throw new Error(`Cannot move purchase ${pr.id} from ${pr.status} to ${to}`)
+    }
+    if (postApCommitment && !pr.ap_journal_id) {
+      this.guard(actor, 'finance.write')
+      const jvId = `JV-${pr.id}-AP`
+      const lines = [
+        { account: '5200', debitFils: pr.estimated_cost_fils, creditFils: 0 },
+        { account: '2000', debitFils: 0, creditFils: pr.estimated_cost_fils },
+      ]
+      assertBalanced(lines)
+      snap.journals.push({
+        tenant_id: TENANT_ID,
+        id: jvId,
+        date: DEMO_TODAY,
+        memo: `AP Commitment · ${pr.id} · ${pr.item}`,
+        lines,
+        locked: true,
+      })
+      pr.ap_journal_id = jvId
+    }
+    pr.status = to
+    await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'purchase.transition', entity: pr.id, detail: `${to}${pr.ap_journal_id ? ` · ${pr.ap_journal_id}` : ''}` })
+    await this.commit()
+    return clone(pr)
+  }
+
   async lockTimeCards(actor: Actor): Promise<void> {
     this.guard(actor, 'payroll.write')
     this.require().settings.time_cards_locked = true
@@ -300,11 +495,13 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   private mapPayrollLines(snap: SeedSnapshot, computed: PayrollLineResult[]): PayrollLine[] {
+    const basicById = new Map<string, number>()
+    for (const e of snap.employees) basicById.set(e.id, e.basic_fils)
     return computed.map((line) => ({
       tenant_id: TENANT_ID,
       run_id: 'RUN-122026',
       employee_id: line.employeeId,
-      basic_fils: snap.employees.find((e) => e.id === line.employeeId)?.basic_fils ?? 0,
+      basic_fils: basicById.get(line.employeeId) ?? 0,
       fixed_fils: line.proratedFixedFils,
       ot_fils: line.otTotalFils,
       unpaid_fils: line.unpaidDeductionFils,
@@ -316,13 +513,19 @@ export class WorkforceStore implements IAqionWorkforceRepo {
   }
 
   private writePayrollRun(snap: SeedSnapshot, lines: PayrollLine[], status: PayrollRun['status'] = 'Locked'): PayrollRun {
+    let totalGross = 0
+    let totalNet = 0
+    for (const l of lines) {
+      totalGross += l.gross_fils
+      totalNet += l.net_fils
+    }
     const run: PayrollRun = {
       tenant_id: TENANT_ID,
       id: 'RUN-122026',
       month: '122026',
       status,
-      total_gross_fils: lines.reduce((s, l) => s + l.gross_fils, 0),
-      total_net_fils: lines.reduce((s, l) => s + l.net_fils, 0),
+      total_gross_fils: totalGross,
+      total_net_fils: totalNet,
       sif_built: false,
     }
     snap.payrollRuns = [run]
@@ -390,7 +593,6 @@ export class WorkforceStore implements IAqionWorkforceRepo {
     if (!this.require().payrollRuns[0]) await this.runPayroll(actor)
     const started = performance.now()
     const snap = this.require()
-    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
     const sifMeta = {
       employerId: '0000000445776',
       employerRouting: '033000001',
@@ -398,22 +600,28 @@ export class WorkforceStore implements IAqionWorkforceRepo {
       fileTime: '0930',
       salaryMonth: '122026',
       employerRef: 'SAMPLE-NOT-FOR-BANK',
+      payStart: DEMO_PAY_START,
+      payEnd: DEMO_PAY_END,
+      daysInPeriod: 31,
     }
-    const preview = computePayrollBatch(inputs)
+    const inputs = toPayrollInputs(snap.employees, snap.timesheets, snap.ess, snap.loans, this.exceptionOpts(snap))
     const workerResult = await runWorker<{ lines: PayrollLineResult[]; files: SifFile[] }>(payrollWorker, {
       employees: inputs,
-      sifLines: toSifLines(snap.employees, preview),
+      sifMode: mode,
       gate: DEFAULT_WPS_GATE,
       sifMeta,
     })
     this.workerFallback = workerResult.fallbackReason
-    const computed = workerResult.result?.lines ?? preview
+    const computed = workerResult.result?.lines ?? computePayrollBatch(inputs, DEFAULT_WPS_GATE)
     const blocked = computed.filter((l) => l.wpsStatus === 'Blocked')
     if (blocked.length) throw new Error(`WPS gate blocked ${blocked.length} lines`)
-    const sifLines = toSifLines(snap.employees, computed)
-    const files = mode === 'split'
-      ? (workerResult.result?.files?.length ? workerResult.result.files : buildSifFiles(sifLines, sifMeta))
-      : [buildCombinedSif(sifLines, sifMeta)]
+    let files: SifFile[]
+    if (workerResult.result?.files?.length) {
+      files = workerResult.result.files
+    } else {
+      const sifLines = toSifLines(snap.employees, computed)
+      files = mode === 'split' ? buildSifFiles(sifLines, sifMeta) : [buildCombinedSif(sifLines, sifMeta)]
+    }
     if (snap.payrollRuns[0]) snap.payrollRuns[0].sif_built = true
     await this.appendAudit({ at: DEMO_NOW_ISO, actor: actor.userId, action: 'payroll.sif', entity: snap.payrollRuns[0]?.id ?? 'RUN-122026', detail: 'sif_built' })
     await this.commit()
